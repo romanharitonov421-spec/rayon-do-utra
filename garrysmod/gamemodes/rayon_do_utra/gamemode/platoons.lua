@@ -107,13 +107,14 @@ local roster
 concommand.Add("rdu_roster", function()
     if IsValid(roster) then roster:Close() return end
     roster = vgui.Create("DFrame")
-    roster:SetSize(math.min(580, ScrW()-24), math.min(488, ScrH()-24))
+    roster:SetSize(math.min(740, ScrW()-24), math.min(488, ScrH()-24))
     roster:Center()
     roster:SetTitle("Гарнизон  •  Взводы")
     roster:MakePopup()
     local list = vgui.Create("DListView", roster)
     list:Dock(FILL)
-    list:AddColumn("Боец")
+    list:AddColumn("Личный номер и позывной")
+    list:AddColumn("Звание"):SetFixedWidth(88)
     list:AddColumn("Взвод и профиль")
     list:AddColumn("Роль"):SetFixedWidth(96)
     local footer = vgui.Create("DPanel", roster)
@@ -136,7 +137,8 @@ concommand.Add("rdu_roster", function()
     local name = row("DTextEntry", "")
     name:SetPlaceholderText("Например, ORBIT")
     for _, member in ipairs(player.GetHumans()) do
-        local line = list:AddLine(member:Nick(), affiliation(member),
+        local rank = RDU.Rank(member:GetNWInt("rdu_flights"))
+        local line = list:AddLine(RDU.Identity(member), member:GetNWInt("rdu_serial") > 0 and rank.name or "—", affiliation(member),
             member:GetNWBool("rdu_leader") and "Командир" or "Боец")
         line.platoon = member:GetNWString("rdu_platoon", home)
     end

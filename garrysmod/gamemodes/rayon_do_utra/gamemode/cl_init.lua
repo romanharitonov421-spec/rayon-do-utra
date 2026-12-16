@@ -122,6 +122,14 @@ function GM:HUDPaint()
     draw.SimpleTextOutlined(string.format("Уровень %d   ·   %d опыта", level, xp), "RDU_Text",
         ScrW() - 26, 29, cyan, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP, 2, shadow)
 
+    local record = "F2   Создать персонажа"
+    if ply:GetNWInt("rdu_serial") > 0 then
+        local rank = RDU.Rank(ply:GetNWInt("rdu_flights"))
+        record = "F2   " .. rank.name .. "   " .. RDU.Identity(ply)
+    end
+    draw.SimpleTextOutlined(record, "RDU_Text", ScrW()-26, ScrH()-34,
+        cyan, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER, 2, shadow)
+
     local x, y = ScrW() / 2, ScrH() / 2
     surface.SetDrawColor(white)
     surface.DrawRect(x - 1, y - 1, 3, 3)
@@ -161,4 +169,5 @@ function GM:RenderScreenspaceEffects()
     })
 end
 
+include("service.lua")
 include("platoons.lua")

@@ -1,7 +1,9 @@
+AddCSLuaFile("service.lua")
 AddCSLuaFile("platoons.lua")
 AddCSLuaFile("cl_init.lua")
 AddCSLuaFile("shared.lua")
 include("shared.lua")
+include("service.lua")
 include("platoons.lua")
 local Round = include("round.lua")
 
@@ -41,25 +43,15 @@ local function announce(value)
     PrintMessage(HUD_PRINTTALK, "[Последний вылет] " .. value)
 end
 
-local function updateExperience(ply)
-    local xp = 0
-    for _, route in ipairs({"platform", "corridor"}) do
-        if ply:GetPData("rdu_first_" .. route, "0") == "1" then xp = xp + 50 end
-    end
-    ply:SetNWInt("rdu_xp", xp)
-end
-
 local function contribute(ply)
     if ply:IsPlayer() and not ply:IsBot() then participants[ply:SteamID64()] = true end
 end
 
 local function rewardContributors()
-    local key = "rdu_first_" .. round.route
     for _, ply in ipairs(player.GetHumans()) do
-        if participants[ply:SteamID64()] and ply:GetPData(key, "0") ~= "1"
-            and ply:SetPData(key, "1") then
-            updateExperience(ply)
-            message(ply, "+50 опыта за первый успешный вылет этим маршрутом.")
+        local id = ply:SteamID64()
+        if participants[id] and RDU.CreditFlight(ply, round.route) then
+            participants[id] = nil
         end
     end
 end
@@ -214,7 +206,7 @@ function GM:PlayerSpawn(ply)
     ply:StripWeapons()
     ply:SetWalkSpeed(156)
     ply:SetRunSpeed(226)
-    if not ply:IsBot() then updateExperience(ply) end
+    if not ply:IsBot() then RDU.LoadRecord(ply) end
     ply:SetNWBool("rdu_carry", false)
 end
 
@@ -439,6 +431,10 @@ end
 
 function GM:KeyPress(ply, key)
     if not round or not ply:Alive() or (key ~= IN_USE and key ~= IN_RELOAD) then return end
+    if not ply:IsBot() and ply:GetNWInt("rdu_serial") == 0 then
+        message(ply, "Сначала зарегистрируйтесь. Откройте личное дело по F2 или командой rdu_record.")
+        return
+    end
     timeout(CurTime())
     if key == IN_RELOAD then
         dropCargo(ply, false)
@@ -455,6 +451,7 @@ function GM:KeyPress(ply, key)
     if round.phase ~= "active" then return end
 
     if action == "drone" then
+        if CurTime() >= nextVisit then contribute(ply) end
         droneTarget = nil
         nextVisit = CurTime() + 20
         drone:SetPos(origin + Vector(100, -400, 64))
