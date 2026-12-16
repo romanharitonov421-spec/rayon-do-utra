@@ -1,0 +1,8 @@
+"rayon_do_utra"
+{
+    "base"      "base"
+    "title"     "Rayon do utra"
+    "category"  "other"
+    "menusystem" "1"
+    "maps"      "^gm_flatgrass$"
+}
