@@ -32,6 +32,7 @@ local function prompt(action, phase, route)
     local verbs = {
         power = "Заряд подан",
         radio = "Заряд подан",
+        drone = "Отвлечь дрона на 20 секунд",
         pick = "Взять ящик",
         launch = "Запустить платформу",
         load = "Поставить ящик на платформу",
@@ -85,6 +86,9 @@ local function objective(phase, route)
     if phase == "won" then return "Оба ящика приняты. Шаттл готов к вылету." end
     if phase == "lost" then return "Окно вылета закрыто. Терминал у площадки перезапустит попытку." end
     if GetGlobalBool("rdu_in_transit") then return "Платформа в пути к площадке шаттла." end
+    if GetGlobalBool("rdu_patrol") and route == "off" then
+        return "Доставьте оба ящика. Отвлеките дрона или заберите груз раньше него."
+    end
     if GetGlobalString("rdu_solo_role") == "power" then
         return route == "off" and "Выберите линию у щитка. Миро заберёт груз." or "Миро везёт груз. Встречайте его у шаттла."
     end
@@ -156,3 +160,5 @@ function GM:RenderScreenspaceEffects()
         ["$pp_colour_mulb"] = 0
     })
 end
+
+include("platoons.lua")

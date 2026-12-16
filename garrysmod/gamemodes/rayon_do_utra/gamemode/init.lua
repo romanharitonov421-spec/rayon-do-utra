@@ -1,6 +1,8 @@
+AddCSLuaFile("platoons.lua")
 AddCSLuaFile("cl_init.lua")
 AddCSLuaFile("shared.lua")
 include("shared.lua")
+include("platoons.lua")
 local Round = include("round.lua")
 
 local points = RDU.points
@@ -11,6 +13,7 @@ local nextHeartbeat = 0
 local participants = {}
 local helper, soloRole, helperStep
 local helperTasks = {}
+local drone, droneTarget, nextVisit
 local colors = {
     white = Color(217, 228, 232),
     amber = Color(255, 155, 59),
@@ -146,6 +149,8 @@ end
 local function resetScene()
     for _, ent in ipairs(scene) do if IsValid(ent) then ent:Remove() end end
     scene, actions, crates, beacons = {}, {}, {}, {}
+    drone, droneTarget, nextVisit = nil, nil, nil
+    SetGlobalBool("rdu_patrol", false)
     round, travelStart = Round.new(), nil
     participants = {}
     helper, soloRole, helperStep, helperTasks = nil, nil, nil, {}
@@ -217,8 +222,47 @@ function GM:PlayerShouldTakeDamage() return false end
 function GM:PlayerNoClip() return false end
 function GM:CanPlayerSuicide() return false end
 
+local function patrol(now)
+    if not IsValid(drone) or now < nextVisit then return end
+    if not droneTarget or round.cargo[droneTarget].location ~= "ground" then
+        droneTarget = nil
+        for id, box in ipairs(round.cargo) do
+            if box.location == "ground" and not box.intercepted then
+                droneTarget = id
+                break
+            end
+        end
+        if not droneTarget then
+            nextVisit = now + 1
+            return
+        end
+    end
+    local goal = crates[droneTarget]:GetPos() + Vector(0, 0, 41)
+    local delta = goal - drone:GetPos()
+    if delta:LengthSqr() > 10 ^ 2 then
+        drone:SetPos(drone:GetPos() + delta:GetNormalized() * 5)
+        return
+    end
+
+    local id = droneTarget
+    round.cargo[id].cleared = false
+    round.cargo[id].intercepted = true
+    putGround(id, origin + points.warehouse + Vector(-160, id == 1 and -148 or 148, 21))
+    announce("Дрон перенёс ящик " .. id .. " за склад. Заберите его по метке.")
+    droneTarget = nil
+    nextVisit = now + 20
+    drone:SetPos(origin + Vector(100, -400, 64))
+end
+
 local function startRound()
     if round:Start(CurTime(), RDU.duration) then
+        if not soloRole and player.GetHumans()[2] then
+            drone = prop("models/combine_scanner.mdl", Vector(100, -400, 64),
+                "Дрон перехвата", colors.red, "drone")
+            nextVisit = CurTime() + 8
+            SetGlobalBool("rdu_patrol", true)
+            announce("Дрон ищет свободный груз. Подойдите и нажмите E, чтобы отвлечь его на 20 секунд.")
+        end
         publish()
         announce("Вылет через 10 минут. Доставьте на площадку оба ящика со склада.")
     end
@@ -410,9 +454,15 @@ function GM:KeyPress(ply, key)
     end
     if round.phase ~= "active" then return end
 
-    if action == "power" or (action == "radio" and soloRole == "cargo" and IsValid(helper)) then
+    if action == "drone" then
+        droneTarget = nil
+        nextVisit = CurTime() + 20
+        drone:SetPos(origin + Vector(100, -400, 64))
+        message(ply, "Дрон отступил на 20 секунд.")
+    elseif action == "power" or (action == "radio" and soloRole == "cargo" and IsValid(helper)) then
         usePower(ply)
     elseif action == "pick" and round:Pick(target.rduCargo, ply) then
+        round.cargo[target.rduCargo].intercepted = false
         ply:SetNWBool("rdu_carry", true)
         setCargoLabel(target.rduCargo, "", "", colors.amber)
     elseif action == "load" then
@@ -447,6 +497,7 @@ function GM:Think()
     timeout(now)
     if round.phase ~= "active" then return end
     helperThink(now)
+    patrol(now)
 
     if travelStart then
         local progress = math.Clamp((now - travelStart) / RDU.travelTime, 0, 1)
