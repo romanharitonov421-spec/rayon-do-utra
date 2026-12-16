@@ -82,7 +82,7 @@ if SERVER then
     local schema = query("PRAGMA table_info(rdu_service)")
     if not schema then return end
     for _, column in ipairs(schema) do columns[column.name] = true end
-    for _, field in ipairs({"grade", "retry", "officer", "jobs_won", "paid_seconds", "uniform", "badge"}) do
+    for _, field in ipairs({"grade", "retry", "officer", "jobs_won", "paid_seconds", "uniform", "badge", "profession"}) do
         if not columns[field] and query("ALTER TABLE rdu_service ADD COLUMN " .. field .. " INTEGER") == false then
             return
         end
@@ -110,6 +110,7 @@ if SERVER then
         ply:SetNWInt("rdu_jobs_won", jobs)
         ply:SetNWInt("rdu_xp", (tonumber(record.platform) + tonumber(record.corridor)) * 50 + jobs * 25)
         ply:SetNWInt("rdu_serial", tonumber(record.serial))
+        RDU.LoadCareer(ply, tonumber(record.profession) or 0)
         if not ply.rduClock then
             ply.rduClock = {seconds = tonumber(record.paid_seconds) or 0, pending = 0}
         end
@@ -209,6 +210,7 @@ if SERVER then
         end
     end
 
+    include("careers.lua")(query)
     include("bank.lua")(query, findMember)
 
     -- Delegation belongs to the server console, independently of temporary platoon roles.
@@ -268,6 +270,7 @@ if SERVER then
     return
 end
 
+include("careers.lua")
 include("bank.lua")
 
 local window
@@ -276,7 +279,7 @@ local function openRecord()
     local ply = LocalPlayer()
     local registered = ply:GetNWInt("rdu_serial") > 0
     window = vgui.Create("DFrame")
-    window:SetSize(math.min(580, ScrW()-16), math.min(456, ScrH()-16))
+    window:SetSize(math.min(580, ScrW()-16), math.min(registered and 490 or 456, ScrH()-16))
     window:Center()
     window:SetTitle("")
     window:SetDraggable(false)
@@ -316,6 +319,10 @@ local function openRecord()
         for i, rank in ipairs(RDU.Ranks) do
             local mark = rank == current and "   ◀" or ""
             label(rank.flights .. "   /   " .. rank.name .. "   ·   " .. rank.salary .. " кр." .. (i > automaticLimit and "   ·   аттестация" or "") .. mark)
+        end
+        row("DButton", 32, "Профессии   •   " .. RDU.CareerTitle(ply)).DoClick = function()
+            window:Close()
+            RunConsoleCommand("rdu_career")
         end
         row("DButton", 32, "Банк гарнизона   •   Магазин   •   Переводы").DoClick = function()
             window:Close()

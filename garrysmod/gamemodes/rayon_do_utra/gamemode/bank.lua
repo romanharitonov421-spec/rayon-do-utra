@@ -87,13 +87,16 @@ if SERVER then
                 remainder, ply:GetNWInt("rdu_serial"), clock.seconds)
             if due then
                 local rank = RDU.ServiceRank(ply)
-                if not credit(ply, rank.salary, "Оклад · " .. rank.name, update) then return end
+                local extra = RDU.CareerBonus(ply)
+                local memo = "Оклад · " .. rank.name
+                if extra > 0 then memo = memo .. " · " .. RDU.CareerTitle(ply) .. " +" .. extra end
+                if not credit(ply, rank.salary + extra, memo, update) then return end
             elseif not oneChange(update) then return end
             clock.seconds = remainder
             clock.pending = clock.pending - delta
         end
 
-        hook.Add("KeyPress", "RDU_ActiveDuty", function(ply)
+        function RDU.RecordActivity(ply)
             local clock = ply.rduClock
             if not clock or not ply:Alive() or game.GetMap() ~= RDU.map then return end
             local now = CurTime()
@@ -102,7 +105,8 @@ if SERVER then
                 clock.last = now
             end
             clock.activeUntil = now + 60
-        end)
+        end
+        hook.Add("KeyPress", "RDU_ActiveDuty", RDU.RecordActivity)
         local nextTick = 0
         hook.Add("Think", "RDU_Payroll", function()
             local now = CurTime()
@@ -277,8 +281,9 @@ net.Receive("rdu_statement", function()
     header:SetFont("RDU_Title")
     header:SetTextColor(Color(122,225,240))
     local rank = RDU.ServiceRank(me)
-    row("DLabel", string.format("%s   ·   Оклад %d кр.   ·   Осталось %02d:%02d активности",
-        rank.name, rank.salary, math.floor(remaining/60), remaining%60)):SetFont("RDU_Text")
+    local extra = RDU.CareerBonus(me)
+    row("DLabel", string.format("%s   ·   %d + %d = %d кр.   ·   Осталось %02d:%02d активности",
+        rank.name, rank.salary, extra, rank.salary + extra, math.floor(remaining/60), remaining%60)):SetFont("RDU_Text")
     row("DButton", "Обновить выписку").DoClick = function() RunConsoleCommand("rdu_bank") end
     local count = net.ReadUInt(4)
     local history = {}

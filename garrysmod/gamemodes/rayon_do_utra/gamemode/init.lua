@@ -1,3 +1,4 @@
+AddCSLuaFile("careers.lua")
 AddCSLuaFile("shop.lua")
 AddCSLuaFile("bank.lua")
 AddCSLuaFile("supply.lua")
@@ -52,17 +53,13 @@ local function announce(value)
 end
 
 local function contribute(ply)
-    if ply:IsPlayer() and not ply:IsBot() then participants[ply:SteamID64()] = true end
+    if ply:IsPlayer() and not ply:IsBot() then RDU.MarkContribution(participants, ply) end
 end
 
 local function rewardContributors()
     RDU.ResolveFlight(round.route, true)
-    for _, ply in ipairs(player.GetHumans()) do
-        local id = ply:SteamID64()
-        if participants[id] and RDU.CreditFlight(ply, round.route) then
-            participants[id] = nil
-        end
-    end
+    RDU.RewardTeam(participants, round.route)
+    participants = {}
 end
 
 local function publish()

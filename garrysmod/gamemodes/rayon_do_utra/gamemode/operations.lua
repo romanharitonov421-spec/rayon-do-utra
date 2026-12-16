@@ -221,11 +221,7 @@ local function finish(now, result)
     if result == "empty" then return end
     local won = result == "won"
     notify(jobs[closed.key].name .. (won and " — выполнено!" or " — задание завершено без награды."))
-    if won then
-        for _, ply in ipairs(player.GetHumans()) do
-            if closed.participants[ply:SteamID64()] then RDU.CreditFlight(ply, "duty") end
-        end
-    end
+    if won then RDU.RewardTeam(closed.participants, "duty", closed.key) end
 end
 
 local function guide(e)
@@ -309,7 +305,7 @@ local function begin(now, count, origin)
 end
 
 local function credit(ply, now)
-    event.participants[ply:SteamID64()] = true
+    RDU.MarkContribution(event.participants, ply)
     event.done = event.done+1
     SetGlobalInt("rdu_done",event.done)
     if event.done == event.goal then
@@ -349,7 +345,7 @@ function RDU.UseDuty(ply, now)
             ply:ChatPrint("Сначала включите узел. Дрона можно отвлечь, когда он летит к цели.")
             return true
         end
-        e.participants[ply:SteamID64()] = true
+        RDU.MarkContribution(e.participants, ply)
         e.resume = now+15
         e.target = nil
         ent:SetPos(e.points[0]+Vector(0,0,55))
@@ -421,7 +417,7 @@ local function escort(e, players, distance)
             if not pos then
                 e.startPos[ply] = ply:GetPos()
             elseif (ply:GetPos()-pos):LengthSqr() > 180^2 then
-                e.participants[ply:SteamID64()] = true
+                RDU.MarkContribution(e.participants, ply)
             end
         end
     end
@@ -466,7 +462,7 @@ local function survey(e, players, now, dt)
         if ply:Alive() and ply:GetNWInt("rdu_serial") > 0 and
             (ply:GetPos() - point):LengthSqr() <= 140^2 then
             operator = ply
-            e.participants[ply:SteamID64()] = true
+            RDU.MarkContribution(e.participants, ply)
         end
     end
     if not operator then return end
