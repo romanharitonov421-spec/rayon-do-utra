@@ -295,9 +295,14 @@ end
 
 hook.Add("PlayerDisconnected", "RDU_ReturnCargo", function(ply)
     dropCargo(ply, true)
+    if not round or round.phase ~= "active" then return end
+    for _, other in ipairs(player.GetHumans()) do
+        if other ~= ply then return end
+    end
+    resetScene()
 end)
 
-hook.Add("PlayerDeath", "RDU_ReturnCargo", function(ply)
+hook.Add("PlayerDeath", "RDU_DropCargo", function(ply)
     dropCargo(ply, true)
 end)
 
@@ -470,7 +475,7 @@ function GM:KeyPress(ply, key)
     elseif action == "power" or (action == "radio" and soloRole == "cargo" and IsValid(helper)) then
         usePower(ply)
     elseif action == "pick" and ply:GetNWBool("rdu_rescue") then
-        message(ply, "Верните разведчика на станцию, чтобы взять ящик.")
+        message(ply, "Сначала сдайте груз дежурства, чтобы взять ящик.")
     elseif action == "pick" and round:Pick(target.rduCargo, ply) then
         round.cargo[target.rduCargo].intercepted = false
         ply:SetNWBool("rdu_carry", true)

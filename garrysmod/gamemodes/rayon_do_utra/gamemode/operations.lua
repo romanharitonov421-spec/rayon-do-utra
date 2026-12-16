@@ -1,10 +1,16 @@
 -- The duty rotation has its own clock and entities. Restarting a flight cannot
 -- erase an assignment in progress.
 local jobs = {
+    supply = {
+        name = "Срочная поставка",
+        hint = "Подберите контейнер по E и сдайте в пункте приёма по E.",
+        detail = "При нулевом остатке перенесите всю партию в пункт приёма. Если дефицит остался, задание повторится. За неполную партию ресурсы не начисляются.",
+        seconds = 150
+    },
     repair = {
         name = "Ручной запуск",
         hint = "Запустите аварийные пульты по порядку клавишей E.",
-        detail = "При аварии следуйте от пульта к пульту. После запуска последнего система вернётся в норму. При провале расходуется один доступный резерв и назначается профильное задание.",
+        detail = "При аварии следуйте от пульта к пульту. После запуска последнего система вернётся в норму. При провале расходуется один доступный резерв.",
         seconds = 90
     },
     survey = {
@@ -33,6 +39,8 @@ local jobs = {
     }
 }
 local commands = {
+    collect = "Взять контейнер",
+    deposit = "Сдать в пункт приёма",
     restore = "Запустить пульт",
     reboot = "Перезапустить дрона",
     connect = "Включить ретранслятор",
@@ -58,7 +66,9 @@ if CLIENT then
         elseif job == jobs.survey then
             hint = "Стойте рядом с маяком · Калибровка " .. GetGlobalInt("rdu_scan") .. " / 8 с"
         end
-        if LocalPlayer():GetNWBool("rdu_rescue") then hint = "Верните разведчика на станцию по E." end
+        if LocalPlayer():GetNWBool("rdu_rescue") then
+            hint = job == jobs.supply and "Сдайте контейнер в пункт приёма по E." or "Верните разведчика на станцию по E."
+        end
         return string.format("%s    %s    %02d:%02d", job.name, progress, math.floor(left/60), left%60), hint
     end
 
@@ -76,7 +86,8 @@ if CLIENT then
         if not GetGlobalBool("rdu_scene_ready") or not IsValid(LocalPlayer()) then return end
         local title, hint = status()
         if jobs[GetGlobalString("rdu_job")] then
-            local target = GetGlobalString("rdu_job") == "rescue" and "Станция" or "Цель"
+            local key = GetGlobalString("rdu_job")
+            local target = key == "supply" and "Пункт приёма" or key == "rescue" and "Станция" or "Цель"
             title = title .. "    ·    " .. target .. " " .. direction()
         end
         surface.SetFont("RDU_Text")
@@ -109,6 +120,8 @@ if CLIENT then
         end
         local current = line("", true)
         local hint = line("", false)
+        local stock = line("", true)
+        local cost = line("", false)
         local systems = line("", true)
         local effects = line("", false)
         local change = line("", false)
@@ -122,9 +135,12 @@ if CLIENT then
             local header = title .. "    •    Завершено: " .. total
             local summary = RDU.BaseSummary()
             local note = GetGlobalString("rdu_base_note")
-            local display = header .. instruction .. summary .. note
+            local inventory = RDU.StockSummary()
+            local display = header .. instruction .. summary .. note .. inventory
             if last == display then return end
             last = display
+            stock:SetText(inventory)
+            cost:SetText(RDU.DutyCost(GetGlobalString("rdu_job")))
             systems:SetText(summary)
             effects:SetText(RDU.BaseEffects())
             change:SetText(note)
@@ -133,11 +149,12 @@ if CLIENT then
             hint:SetText(instruction ~= "" and instruction or "Сервер сам объявит следующее задание.")
         end
         line("Как повлиять на базу", true)
-        line("Платформа пополняет энергию, коридор — разведку. Доставка даёт резерв только исправной системе. Срыв вылета расходует запас энергии.", false)
+        line("Платформа даёт до 3 энергоячеек и резерв энергии, коридор — до 3 запчастей и резерв разведки. Доставка даёт резерв только исправной системе. Срыв вылета расходует запас энергии.", false)
+        line("Без ячеек платформа едет на 3 с дольше. Без запчастей отвлечение дрона короче на 5 с.", false)
         line("Сопровождение питает платформу, узлы ускоряют выдачу заданий, разведчики помогают отвлечь дрона перехвата. Победа улучшает систему, тайм-аут ухудшает.", false)
-        for _, key in ipairs({"escort","relay","rescue","repair","survey"}) do
+        for _, key in ipairs({"escort","relay","rescue","repair","survey","supply"}) do
             line(jobs[key].name, true)
-            line(jobs[key].detail, false)
+            line(RDU.DutyCost(key) .. " " .. jobs[key].detail, false)
         end
         line("За вклад в успешное задание — 25 опыта и один зачётный вылет.", true)
     end)
@@ -217,7 +234,7 @@ local function guide(e)
         point = e.points[e.done+1]
     elseif e.key == "escort" then
         point = e.bot:GetPos()
-    elseif e.key == "rescue" then
+    elseif e.key == "rescue" or e.key == "supply" then
         point = e.station:GetPos()
     else
         for _, node in ipairs(e.nodes) do
@@ -267,9 +284,14 @@ local function begin(now, count, origin)
         end
         e.bot = spawn(scanner, points[0]+Vector(0,0,55), "Дрон помех")
     else
-        e.station = spawn("models/props_c17/consolebox01a.mdl", points[0], "Станция возврата", "returnbot")
+        local supply = key == "supply"
+        e.station = spawn("models/props_c17/consolebox01a.mdl", points[0],
+            supply and "Пункт приёма" or "Станция возврата", supply and "deposit" or "returnbot")
+        e.pickup = supply and "collect" or "rescue"
+        e.label = supply and "Контейнер " or "Разведчик "
+        local model = supply and "models/props_junk/wood_crate001a.mdl" or scanner
         for i=1,goal do
-            local bot = spawn(scanner, points[i]+Vector(0,0,50), "Разведчик " .. i, "rescue")
+            local bot = spawn(model, points[i]+Vector(0,0,supply and 22 or 50), e.label .. i, e.pickup)
             if not bot then return finish(now, "error") end
             bot.index = i
             e.nodes[i] = bot
@@ -332,7 +354,7 @@ function RDU.UseDuty(ply, now)
         e.target = nil
         ent:SetPos(e.points[0]+Vector(0,0,55))
         mark(ent,"Дрон отвлечён")
-    elseif action == "rescue" then
+    elseif action == "collect" or action == "rescue" then
         if e.carrying[ply] or ply:GetNWBool("rdu_carry") then
             ply:ChatPrint("Сначала освободите руки.")
             return true
@@ -341,10 +363,10 @@ function RDU.UseDuty(ply, now)
         ent.carrier = ply
         ply:SetNWBool("rdu_rescue",true)
         mark(ent,"")
-    elseif action == "returnbot" then
+    elseif action == "deposit" or action == "returnbot" then
         local bot = e.carrying[ply]
         if not IsValid(bot) then
-            ply:ChatPrint("Сначала подберите разведчика.")
+            ply:ChatPrint(e.key == "supply" and "Сначала возьмите контейнер." or "Сначала подберите разведчика.")
             return true
         end
         e.carrying[ply] = nil
@@ -363,7 +385,8 @@ local function release(ply)
     if IsValid(ply) then ply:SetNWBool("rdu_rescue",false) end
     if IsValid(bot) then
         bot.carrier = nil
-        mark(bot,"Разведчик " .. bot.index,"rescue")
+        if event.key == "supply" then bot:SetPos(event.points[bot.index]+Vector(0,0,22)) end
+        mark(bot, event.label .. bot.index, event.pickup)
     end
 end
 hook.Add("PlayerDisconnected","RDU_ReturnScout",function(ply)
@@ -503,7 +526,7 @@ function RDU.DutyThink(now, origin)
         for i,bot in ipairs(e.nodes) do
             if IsValid(bot.carrier) then
                 bot:SetPos(bot.carrier:GetPos()+bot.carrier:GetForward()*46+Vector(0,0,40))
-            elseif not bot.safe then
+            elseif e.key == "rescue" and not bot.safe then
                 bot:SetPos(e.points[i]+Vector(math.cos(now+i)*70,math.sin(now+i)*70,52))
             end
         end

@@ -5,6 +5,30 @@ local names = {escort = "Энергия", relay = "Связь", rescue = "Раз
 local labels = {[-1] = "авария", [0] = "норма", [1] = "резерв"}
 local values = {escort = 0, relay = 0, rescue = 0}
 local previous = ""
+local capacity = 6
+local stock = {cells = 3, parts = 3}
+local resources = {cells = "Энергоячейки", parts = "Запчасти"}
+local costs = {escort = "cells", relay = "cells", survey = "cells", rescue = "parts", repair = "parts"}
+
+local function amount(key)
+    if CLIENT then return GetGlobalInt("rdu_stock_" .. key, 3) end
+    return stock[key]
+end
+
+local function shortage()
+    return amount("cells") == 0 or amount("parts") == 0
+end
+
+function RDU.StockSummary()
+    return string.format("Склад   ·   Энергоячейки %d/%d   ·   Запчасти %d/%d",
+        amount("cells"), capacity, amount("parts"), capacity)
+end
+
+function RDU.DutyCost(key)
+    if key == "supply" then return "Бесплатно. За партию до +3 каждого ресурса." end
+    if costs[key] then return resources[costs[key]] .. " −1 при победе или тайм-ауте." end
+    return ""
+end
 
 local function level(key)
     if CLIENT then return GetGlobalInt("rdu_base_" .. key, 0) end
@@ -12,7 +36,7 @@ local function level(key)
 end
 
 function RDU.PlatformTime()
-    return RDU.travelTime - 3 * level("escort")
+    return RDU.travelTime - 3 * level("escort") + (amount("cells") == 0 and 3 or 0)
 end
 
 function RDU.DutyDelay()
@@ -20,7 +44,7 @@ function RDU.DutyDelay()
 end
 
 function RDU.DistractionTime()
-    return 20 + 10 * level("rescue")
+    return 20 + 10 * level("rescue") - (amount("parts") == 0 and 5 or 0)
 end
 
 function RDU.BaseSummary()
@@ -41,6 +65,7 @@ function RDU.SystemName(key)
 end
 
 function RDU.Priority()
+    if shortage() then return "Склад требует пополнения. Приоритет — «Срочная поставка»." end
     local reserves = 0
     for _, key in ipairs(systems) do
         if level(key) < 0 then return "Приоритет — восстановление системы «" .. names[key] .. "»." end
@@ -55,6 +80,9 @@ if CLIENT then return end
 local function publish(note)
     for _, key in ipairs(systems) do
         SetGlobalInt("rdu_base_" .. key, values[key])
+    end
+    for key, count in pairs(stock) do
+        SetGlobalInt("rdu_stock_" .. key, count)
     end
     SetGlobalString("rdu_base_note", note)
 end
@@ -73,6 +101,16 @@ local function load()
         relay INTEGER NOT NULL, rescue INTEGER NOT NULL, previous TEXT NOT NULL,
         note TEXT NOT NULL
     )]])
+    -- Existing 0.4.1 rows receive initial stock once, including on an empty table.
+    local columns = {}
+    for _, column in ipairs(execute("PRAGMA table_info(rdu_garrison)") or {}) do
+        columns[column.name] = true
+    end
+    for key in pairs(stock) do
+        if not columns[key] then
+            execute("ALTER TABLE rdu_garrison ADD COLUMN " .. key .. " INTEGER NOT NULL DEFAULT 3")
+        end
+    end
     local rows = execute("SELECT * FROM rdu_garrison WHERE id=1")
     if not rows then return publish("Гарнизон заступил на дежурство.") end
     local row = rows[1]
@@ -80,20 +118,24 @@ local function load()
         local value = tonumber(row[key])
         values[key] = labels[value] and value or 0
     end
+    for key in pairs(stock) do
+        stock[key] = math.Clamp(tonumber(row[key]) or 3, 0, capacity)
+    end
     previous = row.previous
     publish(row.note)
 end
 
 local function save(note)
     local ok = execute(string.format([[INSERT OR REPLACE INTO rdu_garrison
-        (id, escort, relay, rescue, previous, note) VALUES (1,%d,%d,%d,%s,%s)]],
-        values.escort, values.relay, values.rescue, sql.SQLStr(previous), sql.SQLStr(note)))
+        (id, escort, relay, rescue, previous, note, cells, parts) VALUES (1,%d,%d,%d,%s,%s,%d,%d)]],
+        values.escort, values.relay, values.rescue, sql.SQLStr(previous), sql.SQLStr(note), stock.cells, stock.parts))
     if ok == false then note = note .. " Ошибка записи в базу." end
     publish(note)
     PrintMessage(HUD_PRINTTALK, "[Гарнизон] " .. note)
 end
 
 function RDU.NextDuty()
+    if shortage() then return "supply" end
     local weakest, candidates = 2, {}
     for _, key in ipairs(systems) do
         if values[key] < weakest then
@@ -135,30 +177,38 @@ local function change(key, amount)
     return names[key] .. ": " .. labels[old] .. " → " .. labels[values[key]]
 end
 
+local function adjust(key, delta)
+    local before = stock[key]
+    stock[key] = math.Clamp(before + delta, 0, capacity)
+    local diff = stock[key] - before
+    if diff == 0 and delta < 0 then return resources[key] .. ": нет запасов" end
+    if diff == 0 then return resources[key] .. ": склад заполнен" end
+    return string.format("%s %+d", resources[key], diff)
+end
+
 function RDU.ResolveDuty(key, focus, won)
     previous = key
+    if key == "supply" then
+        if not won then return save("Поставка сорвана. Остатки на складе сохранены.") end
+        return save("Поставка принята. " .. adjust("cells", 3) .. " · " .. adjust("parts", 3))
+    end
+    -- A single duty runs at a time. Parallel flights can only add stock.
+    local expense = adjust(costs[key], -1)
+    local message
     if key == "survey" then
-        if won then
-            save("Обзор сектора завершён. Гарнизон продолжает дежурство.")
-        else
-            save("Маяки погасли. " .. change("rescue", -1))
-        end
-    elseif key == "repair" then
-        if won then
-            save("Ручной запуск завершён. " .. change(focus, 1))
-        else
-            local message = "Перезапуск сорван. Следом — профильное задание."
-            for _, other in ipairs(systems) do
-                if values[other] == 1 then
-                    message = message .. " Израсходован резерв. " .. change(other, -1)
-                    break
-                end
+        message = won and "Обзор сектора завершён." or "Маяки погасли. " .. change("rescue", -1)
+    elseif key == "repair" and not won then
+        message = "Перезапуск сорван."
+        for _, other in ipairs(systems) do
+            if values[other] == 1 then
+                message = message .. " Израсходован резерв. " .. change(other, -1)
+                break
             end
-            save(message)
         end
     else
-        save(change(focus, won and 1 or -1))
+        message = change(focus, won and 1 or -1)
     end
+    save(message .. " · " .. expense)
 end
 
 function RDU.ResolveFlight(route, won)
@@ -168,7 +218,10 @@ function RDU.ResolveFlight(route, won)
         return
     end
     local key = route == "platform" and "escort" or "rescue"
-    if values[key] == 0 then save("Груз доставлен. " .. change(key, 1)) end
+    local resource = route == "platform" and "cells" or "parts"
+    local note = "Груз доставлен. " .. adjust(resource, 3)
+    if values[key] == 0 then note = note .. " · " .. change(key, 1) end
+    save(note)
 end
 
 load()
