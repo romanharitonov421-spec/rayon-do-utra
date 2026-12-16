@@ -262,6 +262,11 @@ function RDU.ResolveDuty(key, focus, won)
     save(message .. " · " .. expense)
 end
 
+function RDU.FieldDelivery(resource)
+    if not resource then resource = stock.cells <= stock.parts and "cells" or "parts" end
+    save("Рейс 17 завершён. " .. adjust(resource, 1))
+end
+
 function RDU.ResolveFlight(route, won)
     -- Emergency repairs are reserved for duty crews. Cargo replenishes normal lines.
     if not won then

@@ -199,7 +199,7 @@ if SERVER then
                 local id = team[ply:SteamID64()]
                 local job = jobs[id]
                 if job and ply.rduTraining and ply.rduTraining.skills[id] < #thresholds and
-                    ((job.events and job.events[event or route]) or (id==6 and #credited>=2)) then
+                    (event == "field" or (job.events and job.events[event or route]) or (id==6 and #credited>=2)) then
                     ply:ChatPrint(earn(ply,id,2))
                 end
             end
@@ -346,6 +346,7 @@ net.Receive("rdu_career_state", function()
         local skill = state.skills[id]
         local goal = thresholds[skill+1]
         line(job.name .. "   /   " .. levels[skill+1] .. "   /   +" .. bonus[skill+1] .. " кр. к окладу",true)
+        line("Рейс 17 · Найдите штаб по указателю и нажмите E. Полевой инструмент выдаётся на месте.")
         line("Полевое задание (+2 за вклад в победу) · " .. job.field)
         if goal then
             local exam = state.points[id] >= goal

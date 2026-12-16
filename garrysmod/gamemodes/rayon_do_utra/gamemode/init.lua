@@ -1,3 +1,4 @@
+AddCSLuaFile("field.lua")
 AddCSLuaFile("careers.lua")
 AddCSLuaFile("shop.lua")
 AddCSLuaFile("bank.lua")
@@ -14,6 +15,7 @@ include("garrison.lua")
 include("operations.lua")
 include("supply.lua")
 include("platoons.lua")
+include("field.lua")
 local Round = include("round.lua")
 
 local points = RDU.points
@@ -152,6 +154,7 @@ local function resetScene()
     round, travelStart = Round.new(), nil
     participants = {}
     helper, soloRole, helperStep, helperTasks = nil, nil, nil, {}
+    prop("models/props_c17/furnituretable001a.mdl", RDU.FieldDesk, "Рейс 17 · Штаб", colors.cyan, "fielddesk")
     local dock = prop(models.plate, points.dock, "Площадка шаттла", colors.cyan, "deliver")
     dock:SetAngles(Angle(0, 90, 0))
     prop(models.plate, points.warehouse, "Склад", colors.blue)
@@ -181,7 +184,7 @@ local function resetScene()
     publish()
     for index, ply in ipairs(player.GetAll()) do
         if ply:Alive() then
-            if GetGlobalString("rdu_job", "") == "" then
+            if not RDU.OnField(ply) and GetGlobalString("rdu_job", "") == "" then
                 ply:SetPos(origin + points.spawn + Vector(0, 35 * (index - 1), 0))
                 ply:SetEyeAngles(Angle(0, 0, 0))
             end
@@ -458,10 +461,11 @@ function GM:KeyPress(ply, key)
         return
     end
 
-    if RDU.UseDuty(ply, CurTime()) then return end
+    if RDU.UseField(ply, CurTime()) or RDU.UseDuty(ply, CurTime()) then return end
     local target = RDU.FindTarget(ply:EyePos(), ply:GetAimVector(), actions)
     if not IsValid(target) then return end
     local action = target:GetNWString("rdu_action")
+    if action == "fielddesk" then return RDU.FieldOrder(ply, origin, CurTime()) end
     if action == "depot" then return RDU.UseDepot(ply) end
     if action == "start" then
         useTerminal(ply)
@@ -513,6 +517,7 @@ function GM:Think()
         nextHeartbeat = now + 15
         file.Write("rdu/heartbeat.txt", string.format("players=%d phase=%s\n", player.GetCount(), round.phase))
     end
+    RDU.FieldThink(now)
     RDU.DutyThink(now, origin)
     timeout(now)
     if round.phase ~= "active" then return end

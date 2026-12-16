@@ -1,6 +1,7 @@
 include("shared.lua")
 include("garrison.lua")
 include("operations.lua")
+include("field.lua")
 
 local white = Color(237, 243, 246)
 local muted = Color(173, 194, 204)
@@ -20,6 +21,7 @@ end
 local function prompt(action, phase, route)
     local use = binding("+use", "E")
     if RDU.JobPrompts[action] then return use .. "  " .. RDU.JobPrompts[action] end
+    if action == "fielddesk" or action == "fieldtool" then return use .. "  " .. RDU.FieldPrompt(action) end
     if action == "depot" then return use .. "  Снабжение · Заявки и выдача (F4)" end
     if action == "start" then
         if phase == "idle" then
