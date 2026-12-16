@@ -114,12 +114,14 @@ concommand.Add("rdu_roster", function()
     local list = vgui.Create("DListView", roster)
     list:Dock(FILL)
     list:AddColumn("Личный номер и позывной")
-    list:AddColumn("Звание"):SetFixedWidth(88)
+    list:AddColumn("Звание"):SetFixedWidth(165)
     list:AddColumn("Взвод и профиль")
     list:AddColumn("Роль"):SetFixedWidth(96)
     local footer = vgui.Create("DPanel", roster)
     footer:Dock(BOTTOM)
-    footer:SetTall(194)
+    local viewer = LocalPlayer()
+    local canReview = viewer:IsSuperAdmin() or viewer:GetNWBool("rdu_officer")
+    footer:SetTall(canReview and 221 or 194)
     footer:SetPaintBackground(false)
     local function row(class, text)
         local item = vgui.Create(class, footer)
@@ -136,14 +138,49 @@ concommand.Add("rdu_roster", function()
     row("DLabel", "Укажи позывной взвода или выбери бойца из списка.")
     local name = row("DTextEntry", "")
     name:SetPlaceholderText("Например, ORBIT")
+    local review
+    if canReview then
+        review = row("DButton", "Выберите кандидата с отметкой «Аттестация»")
+        review:SetEnabled(false)
+    end
     for _, member in ipairs(player.GetHumans()) do
-        local rank = RDU.Rank(member:GetNWInt("rdu_flights"))
-        local line = list:AddLine(RDU.Identity(member), member:GetNWInt("rdu_serial") > 0 and rank.name or "—", affiliation(member),
+        local rank, _, grade = RDU.ServiceRank(member)
+        local eligible = canReview and member ~= viewer and RDU.ReviewDue(member)
+        local title = rank.name .. (eligible and " · Аттестация" or "")
+        local line = list:AddLine(RDU.Identity(member), member:GetNWInt("rdu_serial") > 0 and title or "—", affiliation(member),
             member:GetNWBool("rdu_leader") and "Командир" or "Боец")
+        if eligible then
+            line.candidate = member
+            line.nextGrade = grade + 1
+            line.flights = member:GetNWInt("rdu_flights")
+        end
         line.platoon = member:GetNWString("rdu_platoon", home)
     end
     function list:OnRowSelected(_, line)
         name:SetText(line.platoon == home and "" or line.platoon)
+        if not review then return end
+        local candidate = line.candidate
+        review:SetEnabled(IsValid(candidate))
+        if not IsValid(candidate) then
+            review:SetText("Выберите кандидата с отметкой «Аттестация»")
+            return
+        end
+        local serial = tostring(candidate:GetNWInt("rdu_serial"))
+        local nextRank = RDU.Ranks[line.nextGrade].name
+        review:SetText("Аттестация • " .. RDU.Identity(candidate) .. " • " .. nextRank)
+        local function decide(action)
+            RunConsoleCommand("rdu_review", serial, tostring(line.nextGrade), tostring(line.flights), action)
+            if IsValid(roster) then roster:Close() end
+        end
+        review.DoClick = function()
+            if not IsValid(candidate) then return end
+            Derma_Query(RDU.Identity(candidate) .. " • Вылетов: " .. line.flights ..
+                "\nСледующее звание: " .. nextRank .. "\nПри отсрочке нужен ещё один успешный вылет.",
+                "Офицерская аттестация",
+                "Повысить", function() decide("approve") end,
+                "Отложить", function() decide("defer") end,
+                "Отмена", function() end)
+        end
     end
     row("DButton", "Вступить по позывному").DoClick = function() send("join", name:GetValue()) end
     row("DButton", "Создать · Мобильность · быстрее бег без груза, медленнее с ящиком").DoClick =

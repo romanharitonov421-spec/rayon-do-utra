@@ -1,4 +1,4 @@
--- Rank is derived from completed sorties so it cannot drift from the service record.
+local automaticLimit = 4 -- Sergeant
 RDU.Ranks = {
     {name = "Кадет", flights = 0},
     {name = "Рядовой", flights = 1},
@@ -16,12 +16,23 @@ local models = {
     "models/player/group03/female_06.mdl"
 }
 
-function RDU.Rank(flights)
-    for i = #RDU.Ranks, 1, -1 do
+function RDU.Rank(flights, grade)
+    for i = grade or automaticLimit, 1, -1 do
         if flights >= RDU.Ranks[i].flights then
-            return RDU.Ranks[i], RDU.Ranks[i + 1]
+            return RDU.Ranks[i], RDU.Ranks[i + 1], i
         end
     end
+end
+
+function RDU.ServiceRank(ply)
+    return RDU.Rank(ply:GetNWInt("rdu_flights"), ply:GetNWInt("rdu_grade", automaticLimit))
+end
+
+function RDU.ReviewDue(ply)
+    local _, upcoming, grade = RDU.ServiceRank(ply)
+    local flights = ply:GetNWInt("rdu_flights")
+    return upcoming ~= nil and grade >= automaticLimit and flights >= upcoming.flights
+        and flights >= ply:GetNWInt("rdu_retry")
 end
 
 function RDU.Identity(ply)
@@ -66,6 +77,22 @@ if SERVER then
         corridor INTEGER NOT NULL DEFAULT 0
     )]])
 
+    -- A NULL ceiling identifies records from 0.3, even after an interrupted upgrade.
+    local columns = {}
+    local schema = query("PRAGMA table_info(rdu_service)")
+    if not schema then return end
+    for _, column in ipairs(schema) do columns[column.name] = true end
+    for _, field in ipairs({"grade", "retry", "officer"}) do
+        if not columns[field] and query("ALTER TABLE rdu_service ADD COLUMN " .. field .. " INTEGER") == false then
+            return
+        end
+    end
+    local migration = "UPDATE rdu_service SET grade = CASE "
+    for i = #RDU.Ranks, automaticLimit + 1, -1 do
+        migration = migration .. string.format("WHEN flights >= %d THEN %d ", RDU.Ranks[i].flights, i)
+    end
+    if query(migration .. "ELSE " .. automaticLimit .. " END WHERE grade IS NULL") == false then return end
+
     local function account(ply)
         if ply:IsBot() then return end
         local id = ply:SteamID64()
@@ -76,9 +103,13 @@ if SERVER then
     local function sync(ply, record)
         ply:SetNWString("rdu_name", record.callsign)
         ply:SetNWInt("rdu_flights", tonumber(record.flights))
+        ply:SetNWInt("rdu_grade", tonumber(record.grade))
+        ply:SetNWInt("rdu_retry", tonumber(record.retry) or 0)
+        ply:SetNWBool("rdu_officer", tonumber(record.officer) == 1)
         ply:SetNWInt("rdu_xp", (tonumber(record.platform) + tonumber(record.corridor)) * 50)
         ply:SetNWInt("rdu_serial", tonumber(record.serial))
-        ply:SetModel(models[tonumber(record.appearance)] or models[1])
+        local model = models[tonumber(record.appearance)] or models[1]
+        if ply:GetModel() ~= model then ply:SetModel(model) end
     end
 
     function RDU.LoadRecord(ply)
@@ -109,9 +140,9 @@ if SERVER then
         local platform = ply:GetPData("rdu_first_platform", "0") == "1" and 1 or 0
         local corridor = ply:GetPData("rdu_first_corridor", "0") == "1" and 1 or 0
         local result = query(string.format([[INSERT OR IGNORE INTO rdu_service
-            (account, callsign, appearance, flights, platform, corridor)
-            VALUES (%s, %s, %d, %d, %d, %d)]],
-            id, sql.SQLStr(name), appearance, platform + corridor, platform, corridor))
+            (account, callsign, appearance, flights, platform, corridor, grade)
+            VALUES (%s, %s, %d, %d, %d, %d, %d)]],
+            id, sql.SQLStr(name), appearance, platform + corridor, platform, corridor, automaticLimit))
         if result == false then
             ply:ChatPrint("Ошибка сохранения. Повторите регистрацию.")
             return
@@ -125,7 +156,8 @@ if SERVER then
     function RDU.CreditFlight(ply, route)
         local id = account(ply)
         if not id or (route ~= "platform" and route ~= "corridor") then return false end
-        local previous = RDU.Rank(ply:GetNWInt("rdu_flights"))
+        local previous = RDU.ServiceRank(ply)
+        local wasDue = RDU.ReviewDue(ply)
         local xp = ply:GetNWInt("rdu_xp")
         -- Commit the route and flight counter together, including repeat flights.
         local result = query("UPDATE rdu_service SET flights = flights + 1, "
@@ -135,15 +167,80 @@ if SERVER then
             return false
         end
         RDU.LoadRecord(ply)
-        local current = RDU.Rank(ply:GetNWInt("rdu_flights"))
+        local current = RDU.ServiceRank(ply)
         if ply:GetNWInt("rdu_xp") > xp then ply:ChatPrint("+50 опыта за новый маршрут.") end
-        if current ~= previous then
+        if not wasDue and RDU.ReviewDue(ply) then
+            ply:ChatPrint("Вы допущены к аттестации. Решение принимает командование.")
+        elseif current ~= previous then
             ply:ChatPrint("Повышение по службе! Новое звание — " .. current.name .. ".")
         else
             ply:ChatPrint("Вылет засчитан. Всего в личном деле — " .. ply:GetNWInt("rdu_flights"))
         end
         return true
     end
+
+    local function notify(actor, text)
+        if IsValid(actor) then actor:ChatPrint(text) else print("[RDU] " .. text) end
+    end
+
+    local function findMember(serial)
+        for _, member in ipairs(player.GetHumans()) do
+            if member:GetNWInt("rdu_serial") > 0 and member:GetNWInt("rdu_serial") == serial then
+                return member
+            end
+        end
+    end
+
+    -- Delegation belongs to the server console, independently of temporary platoon roles.
+    concommand.Add("rdu_officer", function(actor, _, args)
+        if IsValid(actor) then return end
+        local serial, flag = tonumber(args[1]), tonumber(args[2])
+        if not serial or serial < 1 or serial > 2147483647 or serial % 1 ~= 0
+            or (flag ~= 0 and flag ~= 1) then
+            return notify(actor, "rdu_officer <номер без RG-> <1 или 0>")
+        end
+        if query(string.format("UPDATE rdu_service SET officer=%d WHERE serial=%d", flag, serial)) == false then return end
+        if tonumber(sql.QueryValue("SELECT changes()")) ~= 1 then
+            return notify(actor, "Личное дело не найдено.")
+        end
+        local member = findMember(serial)
+        if member then
+            member:SetNWBool("rdu_officer", flag == 1)
+            member:ChatPrint(flag == 1 and "Вам доступны аттестации в F1." or "Полномочия по аттестации отозваны.")
+        end
+        notify(actor, string.format("RG-%04d • полномочия: %d", serial, flag))
+    end)
+
+    concommand.Add("rdu_review", function(actor, _, args)
+        if IsValid(actor) and not actor:IsSuperAdmin() and not actor:GetNWBool("rdu_officer") then
+            return notify(actor, "Решение доступно только командованию.")
+        end
+        local target = findMember(tonumber(args[1]))
+        if not target or target == actor then
+            return notify(actor, "Выберите другого участника, который сейчас на сервере.")
+        end
+        local current, upcoming, grade = RDU.ServiceRank(target)
+        local flights = target:GetNWInt("rdu_flights")
+        if not RDU.ReviewDue(target) or tonumber(args[2]) ~= grade + 1 or tonumber(args[3]) ~= flights then
+            return notify(actor, "Аттестация недоступна или данные изменились. Откройте F1 заново.")
+        end
+        local decision = args[4]
+        if decision ~= "approve" and decision ~= "defer" then return end
+        local approved = decision == "approve"
+        local serial = target:GetNWInt("rdu_serial")
+        local result = query(string.format([[UPDATE rdu_service SET grade=%d, retry=%d
+            WHERE serial=%d AND grade=%d AND flights=%d AND COALESCE(retry,0)<=flights]],
+            approved and grade + 1 or grade, approved and 0 or flights + 1, serial, grade, flights))
+        if result == false or tonumber(sql.QueryValue("SELECT changes()")) ~= 1 then
+            return notify(actor, "Решение не записано. Проверьте личное дело.")
+        end
+        RDU.LoadRecord(target)
+        local outcome = approved and ("Присвоено звание «" .. upcoming.name .. "».")
+            or "Повторная аттестация после следующего зачётного вылета."
+        target:ChatPrint(outcome)
+        notify(actor, RDU.Identity(target) .. " • " .. outcome)
+        print("[RDU] Review", IsValid(actor) and actor:SteamID64() or "console", serial, current.name, decision, flights)
+    end)
 
     function GM:ShowTeam(ply)
         ply:ConCommand("rdu_record")
@@ -182,19 +279,30 @@ local function openRecord()
 
     if registered then
         local flights = ply:GetNWInt("rdu_flights")
-        local current, upcoming = RDU.Rank(flights)
+        local current, upcoming = RDU.ServiceRank(ply)
         label(RDU.Identity(ply), true)
         label(current.name .. "    /    Вылетов в зачёте: " .. flights)
-        if upcoming then
+        if RDU.ReviewDue(ply) then
+            label("Аттестация на звание «" .. upcoming.name .. "» • ждём решения")
+        elseif upcoming and ply:GetNWInt("rdu_retry") > flights then
+            label("Повторная аттестация через один зачётный вылет.")
+        elseif upcoming then
             label("Следующее звание: " .. upcoming.name .. "   ·   Осталось: " .. (upcoming.flights - flights))
         else
             label("Достигнуто высшее звание гарнизона.")
         end
-        for _, rank in ipairs(RDU.Ranks) do
+        for i, rank in ipairs(RDU.Ranks) do
             local mark = rank == current and "   ◀" or ""
-            label(rank.flights .. "   /   " .. rank.name .. mark)
+            label(rank.flights .. "   /   " .. rank.name .. (i > automaticLimit and "   ·   аттестация" or "") .. mark)
         end
         label("В зачёт идут успешные вылеты с вашим участием.")
+        local retry = ply:GetNWInt("rdu_retry")
+        local think = window.Think
+        window.Think = function(self)
+            think(self)
+            if flights ~= ply:GetNWInt("rdu_flights") or retry ~= ply:GetNWInt("rdu_retry")
+                or current ~= RDU.ServiceRank(ply) then openRecord() end
+        end
         return
     end
 

@@ -124,7 +124,7 @@ function GM:HUDPaint()
 
     local record = "F2   Создать персонажа"
     if ply:GetNWInt("rdu_serial") > 0 then
-        local rank = RDU.Rank(ply:GetNWInt("rdu_flights"))
+        local rank = RDU.ServiceRank(ply)
         record = "F2   " .. rank.name .. "   " .. RDU.Identity(ply)
     end
     draw.SimpleTextOutlined(record, "RDU_Text", ScrW()-26, ScrH()-34,
