@@ -1,0 +1,16 @@
+[Unit]
+Description=Rayon 08 s&box
+After=network-online.target
+StartLimitIntervalSec=1800
+StartLimitBurst=4
+[Service]
+User=rayon
+Environment=SBOX_DIR=/srv/sbox-server
+WorkingDirectory=/srv/rayon
+ExecStart=/usr/bin/python3 /srv/rayon/Server/monitor.py /srv/rayon-private/data /srv/rayon-private/backups
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=35
+UMask=0077
+[Install]
+WantedBy=multi-user.target
