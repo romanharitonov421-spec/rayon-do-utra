@@ -1,3 +1,4 @@
+AddCSLuaFile("base.lua")
 AddCSLuaFile("field.lua")
 AddCSLuaFile("careers.lua")
 AddCSLuaFile("shop.lua")
@@ -16,6 +17,7 @@ include("operations.lua")
 include("supply.lua")
 include("platoons.lua")
 include("field.lua")
+include("base.lua")
 local Round = include("round.lua")
 
 local points = RDU.points
@@ -184,7 +186,7 @@ local function resetScene()
     publish()
     for index, ply in ipairs(player.GetAll()) do
         if ply:Alive() then
-            if not RDU.OnField(ply) and GetGlobalString("rdu_job", "") == "" then
+            if not RDU.InBase(ply:GetPos(),origin) and not RDU.OnField(ply) and GetGlobalString("rdu_job", "") == "" then
                 ply:SetPos(origin + points.spawn + Vector(0, 35 * (index - 1), 0))
                 ply:SetEyeAngles(Angle(0, 0, 0))
             end
@@ -204,6 +206,7 @@ function GM:InitPostEntity()
         print("[RDU] Could not find a clear floor on " .. RDU.map)
         return
     end
+    RDU.BuildBase(origin)
     resetScene()
     if game.IsDedicated() then file.CreateDir("rdu") end
     print("[RDU] Prototype scene ready")
@@ -219,7 +222,10 @@ function GM:PlayerSpawn(ply)
     ply:StripWeapons()
     ply:SetWalkSpeed(156)
     ply:SetRunSpeed(226)
-    if not ply:IsBot() then RDU.LoadRecord(ply) end
+    if not ply:IsBot() then
+        RDU.LoadRecord(ply)
+        RDU.BaseSpawn(ply)
+    end
     ply:SetNWBool("rdu_carry", false)
 end
 
@@ -461,6 +467,7 @@ function GM:KeyPress(ply, key)
         return
     end
 
+    if RDU.UseBase(ply, CurTime()) then return end
     if RDU.UseField(ply, CurTime()) or RDU.UseDuty(ply, CurTime()) then return end
     local target = RDU.FindTarget(ply:EyePos(), ply:GetAimVector(), actions)
     if not IsValid(target) then return end
@@ -517,6 +524,7 @@ function GM:Think()
         nextHeartbeat = now + 15
         file.Write("rdu/heartbeat.txt", string.format("players=%d phase=%s\n", player.GetCount(), round.phase))
     end
+    RDU.BaseThink(now)
     RDU.FieldThink(now)
     RDU.DutyThink(now, origin)
     timeout(now)

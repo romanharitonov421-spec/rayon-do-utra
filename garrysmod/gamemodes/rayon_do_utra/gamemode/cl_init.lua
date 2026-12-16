@@ -108,6 +108,7 @@ function GM:HUDPaint()
     if game.GetMap() ~= RDU.map or not GetGlobalBool("rdu_scene_ready") then return end
     local ply = LocalPlayer()
     if not IsValid(ply) then return end
+    if RDU.BaseHUD(ply) then return end
     refreshSigns()
 
     local phase = GetGlobalString("rdu_phase", "idle")
@@ -180,3 +181,4 @@ end
 include("service.lua")
 include("platoons.lua")
 include("supply.lua")
+include("base.lua")

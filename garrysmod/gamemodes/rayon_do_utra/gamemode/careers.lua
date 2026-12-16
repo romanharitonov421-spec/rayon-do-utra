@@ -184,6 +184,14 @@ if SERVER then
             return jobs[id].name .. " · Практика " .. points .. "/" .. goal .. (points == goal and " · Экзамен открыт!" or "")
         end
 
+        function RDU.RangePractice(ply)
+            local state = ply.rduTraining
+            if not state or state.active == 0 then return "Выберите профессию в академии." end
+            if state.test then return "Сначала завершите попытку в академии." end
+            if state.skills[state.active] == #thresholds then return "Вы уже мастер этой профессии." end
+            return earn(ply,state.active,1)
+        end
+
         function RDU.MarkContribution(team, ply)
             local account = ply:SteamID64()
             if team[account] == nil then team[account] = ply:GetNWInt("rdu_profession") end

@@ -34,7 +34,13 @@ local function level(key)
     return values[key]
 end
 
+local auxiliary = 0
+function RDU.AuxRemaining()
+    return math.max(0, math.ceil((CLIENT and GetGlobalFloat("rdu_aux_until",0) or auxiliary) - CurTime()))
+end
+
 function RDU.PlatformTime()
+    if RDU.AuxRemaining()>0 then return RDU.travelTime - 3 * math.max(0,level("escort")) end
     return RDU.travelTime - 3 * level("escort") + (amount("cells") == 0 and 3 or 0)
 end
 
@@ -113,6 +119,7 @@ local function publish(note)
         SetGlobalInt("rdu_stock_" .. key, count)
     end
     SetGlobalString("rdu_base_note", note)
+    if RDU.BaseStock then RDU.BaseStock() end
 end
 
 local function execute(statement)
@@ -164,6 +171,16 @@ local function save(note, requireWrite)
     return ok ~= false
 end
 
+local order
+function RDU.OrderDuty(key)
+    if level("relay") < 0 then return "Связь недоступна. Диспетчер работает автономно." end
+    if order then return "Приказ уже ожидает исполнения." end
+    if not names[key] then return end
+    order = key
+    SetGlobalString("rdu_order",key)
+    PrintMessage(HUD_PRINTTALK,"[Штаб] Приоритет следующего штатного задания — " .. names[key])
+end
+
 function RDU.NextDuty()
     if shortage() then return "supply" end
     local weakest, candidates = 2, {}
@@ -187,6 +204,12 @@ function RDU.NextDuty()
     if weakest == -1 then
         if previous ~= "repair" then return "repair", focus end
         return focus, focus
+    end
+    if order and order ~= previous and values.relay >= 0 then
+        local key = order
+        order = nil
+        SetGlobalString("rdu_order","")
+        return key,key
     end
     if weakest == 1 and previous ~= "survey" then return "survey", focus end
 
@@ -214,6 +237,20 @@ local function adjust(key, delta)
     if diff == 0 and delta < 0 then return resources[key] .. ": нет запасов" end
     if diff == 0 then return resources[key] .. ": склад заполнен" end
     return string.format("%s %+d", resources[key], diff)
+end
+
+function RDU.StartAuxiliary()
+    if RDU.AuxRemaining()>0 then return "Резервный генератор уже работает." end
+    if values.escort >= 0 and stock.cells > 0 then return "Основная линия исправна." end
+    local reserved = costs[GetGlobalString("rdu_job")] == "parts" and 1 or 0
+    if stock.parts <= reserved then return "Нет свободных запчастей." end
+    if not save("Резервное питание на 120 с · " .. adjust("parts",-1), true) then
+        stock.parts = stock.parts+1
+        return "Не удалось сохранить расход. Запуск отменён."
+    end
+    auxiliary = CurTime()+120
+    SetGlobalFloat("rdu_aux_until",auxiliary)
+    return "Питание восстановлено на 120 с. Нужен ремонт основной линии."
 end
 
 function RDU.IssueBlock(key)

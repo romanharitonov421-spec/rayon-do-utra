@@ -18,7 +18,7 @@ if CLIENT then
     local function hint(id)
         if id == 1 then
             return string.format("E сменить ток · Alt + E подтвердить · %d / %d", GetGlobalInt("rdu_dial"), GetGlobalInt("rdu_required"))
-        elseif id == 2 then return "Удерживайте E 3 с у пострадавшего, затем ведите его к медпункту"
+        elseif id == 2 then return "Удерживайте E у пострадавшего, затем ведите его к медпункту"
         elseif id == 3 then return "Сверьте сигнал у трёх антенн. Нажмите E у источника"
         elseif id == 4 then return "E у тележки · Сопроводите её до склада и нажмите E на ней"
         elseif id == 5 then return "E у пульта · WASD до зелёного круга · E отпустить пульт"
@@ -289,8 +289,9 @@ function RDU.UseField(ply, now)
         if not t.user then
             t.user, t.since = ply, now
             status(t,"treat")
-            SetGlobalFloat("rdu_treat_until",now+3)
-            ply:ChatPrint("Удерживайте E рядом с пострадавшим 3 секунды.")
+            t.duration = ply:GetNWBool("rdu_medprep") and 1.5 or 3
+            SetGlobalFloat("rdu_treat_until",now+t.duration)
+            ply:ChatPrint("Удерживайте E у пострадавшего · " .. t.duration .. " с.")
         end
     elseif id == 3 then
         if target == t.ent then complete(t,ply)
@@ -342,7 +343,8 @@ local function manual(t,now,dt)
     if t.id==2 then
         if t.status~="moving" then
             if not nearby(ply,t.ent) or not ply:KeyDown(IN_USE) then release(t) return end
-            if now-t.since >= 3 then
+            if now-t.since >= t.duration then
+                ply:SetNWBool("rdu_medprep",false)
                 status(t,"moving")
                 ply:ChatPrint("Пострадавший готов. Идите к медпункту, не отрывайтесь.")
             end
