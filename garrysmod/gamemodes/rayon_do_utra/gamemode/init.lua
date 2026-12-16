@@ -1,3 +1,4 @@
+AddCSLuaFile("supply.lua")
 AddCSLuaFile("garrison.lua")
 AddCSLuaFile("operations.lua")
 AddCSLuaFile("service.lua")
@@ -8,6 +9,7 @@ include("shared.lua")
 include("service.lua")
 include("garrison.lua")
 include("operations.lua")
+include("supply.lua")
 include("platoons.lua")
 local Round = include("round.lua")
 
@@ -154,6 +156,8 @@ local function resetScene()
     local dock = prop(models.plate, points.dock, "Площадка шаттла", colors.cyan, "deliver")
     dock:SetAngles(Angle(0, 90, 0))
     prop(models.plate, points.warehouse, "Склад", colors.blue)
+    prop(models.terminal, Vector(-856, 0, 0), "Снабжение · F4", colors.white, "depot")
+    RDU.BuildShelves(prop, models, colors)
     prop(models.terminal, points.start, "Терминал вылета", colors.cyan, "start")
     prop(models.terminal, points.power, "Щиток питания", colors.amber, "power")
     prop(models.terminal, points.launch, "Пуск платформы", colors.cyan, "launch")
@@ -459,6 +463,7 @@ function GM:KeyPress(ply, key)
     local target = RDU.FindTarget(ply:EyePos(), ply:GetAimVector(), actions)
     if not IsValid(target) then return end
     local action = target:GetNWString("rdu_action")
+    if action == "depot" then return RDU.UseDepot(ply) end
     if action == "start" then
         useTerminal(ply)
         return

@@ -1,5 +1,4 @@
--- One shared state for the server. Only completed missions and flight outcomes
--- change it. Player count, elapsed wall time and map resets do not.
+-- Shared by missions, cargo flights and approved depot issues.
 local systems = {"escort", "relay", "rescue"}
 local names = {escort = "Энергия", relay = "Связь", rescue = "Разведка"}
 local labels = {[-1] = "авария", [0] = "норма", [1] = "резерв"}
@@ -77,7 +76,36 @@ end
 
 if CLIENT then return end
 
+local shelves = {}
+local function refreshShelves()
+    for key, shelf in pairs(shelves) do
+        if IsValid(shelf.sign) then
+            shelf.sign:SetNWString("rdu_label", resources[key] .. "  " .. stock[key] .. "/" .. capacity)
+        end
+        for i, box in ipairs(shelf) do
+            if IsValid(box) then box:SetNoDraw(i > stock[key]) end
+        end
+    end
+end
+
+function RDU.BuildShelves(prop, models, colors)
+    for key in pairs(stock) do
+        local side = key == "cells" and 1 or -1
+        local tint = key == "cells" and colors.cyan or colors.amber
+        local center = Vector(-900, side * 200, 0)
+        local shelf = {sign = prop(models.plate, center, "", tint)}
+        shelf.sign:SetNWBool("rdu_shelf", true)
+        shelves[key] = shelf
+        for i=1,capacity do
+            local offset = Vector(-32 + 44 * math.floor((i-1)/3), ((i-1)%3 - 1)*44, 24)
+            shelf[i] = prop(models.box, center + offset, nil, tint)
+        end
+    end
+    refreshShelves()
+end
+
 local function publish(note)
+    refreshShelves()
     for _, key in ipairs(systems) do
         SetGlobalInt("rdu_base_" .. key, values[key])
     end
@@ -125,13 +153,15 @@ local function load()
     publish(row.note)
 end
 
-local function save(note)
+local function save(note, requireWrite)
     local ok = execute(string.format([[INSERT OR REPLACE INTO rdu_garrison
         (id, escort, relay, rescue, previous, note, cells, parts) VALUES (1,%d,%d,%d,%s,%s,%d,%d)]],
         values.escort, values.relay, values.rescue, sql.SQLStr(previous), sql.SQLStr(note), stock.cells, stock.parts))
+    if ok == false and requireWrite then return false end
     if ok == false then note = note .. " Ошибка записи в базу." end
     publish(note)
     PrintMessage(HUD_PRINTTALK, "[Гарнизон] " .. note)
+    return ok ~= false
 end
 
 function RDU.NextDuty()
@@ -186,13 +216,34 @@ local function adjust(key, delta)
     return string.format("%s %+d", resources[key], diff)
 end
 
+function RDU.IssueBlock(key)
+    if values[key] ~= 0 then return "Для выдачи нужна система в норме. Аварии устраняет дежурная группа." end
+    local resource = costs[key]
+    if stock[resource] == 0 then return "Ресурс закончился. Нужна поставка." end
+    if stock[resource] == 1 and costs[GetGlobalString("rdu_job")] == resource then
+        return "Последняя единица нужна текущему заданию."
+    end
+end
+
+function RDU.IssueStock(key, unit, id)
+    local reason = RDU.IssueBlock(key)
+    if reason then return reason end
+    local resource = costs[key]
+    local message = "№" .. id .. " · " .. unit .. " · " .. adjust(resource, -1) .. " · " .. change(key, 1)
+    if not save(message, true) then
+        values[key] = 0
+        stock[resource] = stock[resource] + 1
+        return "Ошибка сохранения. Выдача отменена."
+    end
+end
+
 function RDU.ResolveDuty(key, focus, won)
     previous = key
     if key == "supply" then
         if not won then return save("Поставка сорвана. Остатки на складе сохранены.") end
         return save("Поставка принята. " .. adjust("cells", 3) .. " · " .. adjust("parts", 3))
     end
-    -- A single duty runs at a time. Parallel flights can only add stock.
+    -- The depot protects the last unit while this job is running.
     local expense = adjust(costs[key], -1)
     local message
     if key == "survey" then

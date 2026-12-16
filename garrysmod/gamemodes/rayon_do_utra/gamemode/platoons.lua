@@ -16,6 +16,7 @@ if SERVER then
     end
 
     local function leave(ply)
+        RDU.LeaveSupply(ply)
         local name = ply:GetNWString("rdu_platoon", home)
         local group = groups[name]
         assign(ply, home)

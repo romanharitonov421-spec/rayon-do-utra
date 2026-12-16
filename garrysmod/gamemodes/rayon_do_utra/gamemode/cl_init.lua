@@ -20,6 +20,7 @@ end
 local function prompt(action, phase, route)
     local use = binding("+use", "E")
     if RDU.JobPrompts[action] then return use .. "  " .. RDU.JobPrompts[action] end
+    if action == "depot" then return use .. "  Снабжение · Заявки и выдача (F4)" end
     if action == "start" then
         if phase == "idle" then
             if player.GetHumans()[2] then return use .. "  Начать вылет вдвоём" end
@@ -59,7 +60,7 @@ local function drawSigns(ply, target, route)
         if IsValid(ent) then
             local name = ent:GetNWString("rdu_label")
             if name ~= "" then
-                local point = ent:LocalToWorld(Vector(0, 0, ent:OBBMaxs().z + 21))
+                local point = ent:LocalToWorld(Vector(0, 0, ent:OBBMaxs().z + (ent:GetNWBool("rdu_shelf") and 66 or 21)))
                 local offset = point - eye
                 local duty = ent:GetNWBool("rdu_job_marker")
                 if duty or (offset:LengthSqr() < 1500 ^ 2 and aim:Dot(offset) > 0) then
@@ -176,3 +177,4 @@ end
 
 include("service.lua")
 include("platoons.lua")
+include("supply.lua")
