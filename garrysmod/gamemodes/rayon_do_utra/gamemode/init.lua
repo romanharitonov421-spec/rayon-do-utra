@@ -1,9 +1,11 @@
+AddCSLuaFile("operations.lua")
 AddCSLuaFile("service.lua")
 AddCSLuaFile("platoons.lua")
 AddCSLuaFile("cl_init.lua")
 AddCSLuaFile("shared.lua")
 include("shared.lua")
 include("service.lua")
+include("operations.lua")
 include("platoons.lua")
 local Round = include("round.lua")
 
@@ -173,8 +175,10 @@ local function resetScene()
     publish()
     for index, ply in ipairs(player.GetAll()) do
         if ply:Alive() then
-            ply:SetPos(origin + points.spawn + Vector(0, 35 * (index - 1), 0))
-            ply:SetEyeAngles(Angle(0, 0, 0))
+            if GetGlobalString("rdu_job", "") == "" then
+                ply:SetPos(origin + points.spawn + Vector(0, 35 * (index - 1), 0))
+                ply:SetEyeAngles(Angle(0, 0, 0))
+            end
             ply:SetNWBool("rdu_carry", false)
         end
     end
@@ -441,6 +445,7 @@ function GM:KeyPress(ply, key)
         return
     end
 
+    if RDU.UseDuty(ply, CurTime()) then return end
     local target = RDU.FindTarget(ply:EyePos(), ply:GetAimVector(), actions)
     if not IsValid(target) then return end
     local action = target:GetNWString("rdu_action")
@@ -458,6 +463,8 @@ function GM:KeyPress(ply, key)
         message(ply, "Дрон отступил на 20 секунд.")
     elseif action == "power" or (action == "radio" and soloRole == "cargo" and IsValid(helper)) then
         usePower(ply)
+    elseif action == "pick" and ply:GetNWBool("rdu_rescue") then
+        message(ply, "Верните разведчика на станцию, чтобы взять ящик.")
     elseif action == "pick" and round:Pick(target.rduCargo, ply) then
         round.cargo[target.rduCargo].intercepted = false
         ply:SetNWBool("rdu_carry", true)
@@ -491,6 +498,7 @@ function GM:Think()
         nextHeartbeat = now + 15
         file.Write("rdu/heartbeat.txt", string.format("players=%d phase=%s\n", player.GetCount(), round.phase))
     end
+    RDU.DutyThink(now, origin)
     timeout(now)
     if round.phase ~= "active" then return end
     helperThink(now)

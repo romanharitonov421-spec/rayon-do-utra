@@ -1,4 +1,5 @@
 include("shared.lua")
+include("operations.lua")
 
 local white = Color(237, 243, 246)
 local muted = Color(173, 194, 204)
@@ -17,6 +18,7 @@ end
 
 local function prompt(action, phase, route)
     local use = binding("+use", "E")
+    if RDU.JobPrompts[action] then return use .. "  " .. RDU.JobPrompts[action] end
     if action == "start" then
         if phase == "idle" then
             if player.GetHumans()[2] then return use .. "  Начать вылет вдвоём" end
@@ -58,11 +60,13 @@ local function drawSigns(ply, target, route)
             if name ~= "" then
                 local point = ent:LocalToWorld(Vector(0, 0, ent:OBBMaxs().z + 21))
                 local offset = point - eye
-                if offset:LengthSqr() < 1500 ^ 2 and aim:Dot(offset) > 0 then
+                local duty = ent:GetNWBool("rdu_job_marker")
+                if duty or (offset:LengthSqr() < 1500 ^ 2 and aim:Dot(offset) > 0) then
                     local screen = point:ToScreen()
                     if screen.visible then
+                        if duty then name = "◆ " .. name end
                         draw.SimpleTextOutlined(name, "RDU_Text", screen.x, screen.y,
-                            ent == target and amber or white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, shadow)
+                            ent == target and amber or (duty and cyan or white), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, shadow)
                     end
                 end
             end
@@ -118,7 +122,7 @@ function GM:HUDPaint()
         "RDU_Text", 42, 98, route == "off" and amber or cyan)
 
     local xp = ply:GetNWInt("rdu_xp")
-    local level = xp >= 100 and 2 or 1
+    local level = 1 + math.floor(xp / 100)
     draw.SimpleTextOutlined(string.format("Уровень %d   ·   %d опыта", level, xp), "RDU_Text",
         ScrW() - 26, 29, cyan, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP, 2, shadow)
 

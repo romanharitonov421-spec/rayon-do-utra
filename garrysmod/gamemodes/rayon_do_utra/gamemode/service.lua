@@ -82,7 +82,7 @@ if SERVER then
     local schema = query("PRAGMA table_info(rdu_service)")
     if not schema then return end
     for _, column in ipairs(schema) do columns[column.name] = true end
-    for _, field in ipairs({"grade", "retry", "officer"}) do
+    for _, field in ipairs({"grade", "retry", "officer", "jobs_won"}) do
         if not columns[field] and query("ALTER TABLE rdu_service ADD COLUMN " .. field .. " INTEGER") == false then
             return
         end
@@ -106,7 +106,9 @@ if SERVER then
         ply:SetNWInt("rdu_grade", tonumber(record.grade))
         ply:SetNWInt("rdu_retry", tonumber(record.retry) or 0)
         ply:SetNWBool("rdu_officer", tonumber(record.officer) == 1)
-        ply:SetNWInt("rdu_xp", (tonumber(record.platform) + tonumber(record.corridor)) * 50)
+        local jobs = tonumber(record.jobs_won) or 0
+        ply:SetNWInt("rdu_jobs_won", jobs)
+        ply:SetNWInt("rdu_xp", (tonumber(record.platform) + tonumber(record.corridor)) * 50 + jobs * 25)
         ply:SetNWInt("rdu_serial", tonumber(record.serial))
         local model = models[tonumber(record.appearance)] or models[1]
         if ply:GetModel() ~= model then ply:SetModel(model) end
@@ -155,20 +157,30 @@ if SERVER then
 
     function RDU.CreditFlight(ply, route)
         local id = account(ply)
-        if not id or (route ~= "platform" and route ~= "corridor") then return false end
+        if not id or ply:GetNWInt("rdu_serial") <= 0 then return false end
+        local rewards = {
+            platform = "platform = 1",
+            corridor = "corridor = 1",
+            duty = "jobs_won = COALESCE(jobs_won, 0) + 1"
+        }
+        if not rewards[route] then return false end
         local previous = RDU.ServiceRank(ply)
         local wasDue = RDU.ReviewDue(ply)
         local xp = ply:GetNWInt("rdu_xp")
         -- Commit the route and flight counter together, including repeat flights.
         local result = query("UPDATE rdu_service SET flights = flights + 1, "
-            .. route .. " = 1 WHERE account = " .. id)
+            .. rewards[route] .. " WHERE account = " .. id)
         if result == false then
             ply:ChatPrint("Сервер не смог сохранить вылет. Сообщите администратору.")
             return false
         end
         RDU.LoadRecord(ply)
         local current = RDU.ServiceRank(ply)
-        if ply:GetNWInt("rdu_xp") > xp then ply:ChatPrint("+50 опыта за новый маршрут.") end
+        if route == "duty" then
+            ply:ChatPrint("+25 опыта за задание гарнизона.")
+        elseif ply:GetNWInt("rdu_xp") > xp then
+            ply:ChatPrint("+50 опыта за новый маршрут.")
+        end
         if not wasDue and RDU.ReviewDue(ply) then
             ply:ChatPrint("Вы допущены к аттестации. Решение принимает командование.")
         elseif current ~= previous then
