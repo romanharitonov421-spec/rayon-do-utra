@@ -1,6 +1,18 @@
 -- The duty rotation has its own clock and entities. Restarting a flight cannot
 -- erase an assignment in progress.
 local jobs = {
+    repair = {
+        name = "Ручной запуск",
+        hint = "Запустите аварийные пульты по порядку клавишей E.",
+        detail = "При аварии следуйте от пульта к пульту. После запуска последнего система вернётся в норму. При провале расходуется один доступный резерв и назначается профильное задание.",
+        seconds = 90
+    },
+    survey = {
+        name = "Обзор сектора",
+        hint = "Оставайтесь у каждого маяка 8 секунд для калибровки.",
+        detail = "Открывается при трёх резервах. Сопровождайте сканер по маякам. Если все отойдут, калибровка остановится. При провале расходуется резерв разведки.",
+        seconds = 120
+    },
     escort = {
         name = "Тихий ход",
         hint = "Сопровождайте дрона. На остановках нажимайте E.",
@@ -21,6 +33,7 @@ local jobs = {
     }
 }
 local commands = {
+    restore = "Запустить пульт",
     reboot = "Перезапустить дрона",
     connect = "Включить ретранслятор",
     jam = "Отвлечь дрона помех",
@@ -35,10 +48,16 @@ if CLIENT then
         local left = math.max(0, math.ceil(GetGlobalFloat("rdu_job_time") - CurTime()))
         if not job then
             if GetGlobalFloat("rdu_job_time") == 0 then return "Ожидаем регистрацию", "" end
-            return "Следующее задание через " .. left .. " с", ""
+            return "Следующее задание через " .. left .. " с", RDU.BaseSummary()
         end
         local progress = GetGlobalInt("rdu_done") .. "/" .. GetGlobalInt("rdu_goal")
         local hint = job.hint
+        if job == jobs.repair then
+            local system = RDU.SystemName(GetGlobalString("rdu_fault"))
+            hint = (system or "Авария") .. " · Пульты по порядку, клавиша E."
+        elseif job == jobs.survey then
+            hint = "Стойте рядом с маяком · Калибровка " .. GetGlobalInt("rdu_scan") .. " / 8 с"
+        end
         if LocalPlayer():GetNWBool("rdu_rescue") then hint = "Верните разведчика на станцию по E." end
         return string.format("%s    %s    %02d:%02d", job.name, progress, math.floor(left/60), left%60), hint
     end
@@ -56,7 +75,7 @@ if CLIENT then
     hook.Add("HUDPaint", "RDU_Duty", function()
         if not GetGlobalBool("rdu_scene_ready") or not IsValid(LocalPlayer()) then return end
         local title, hint = status()
-        if hint ~= "" then
+        if jobs[GetGlobalString("rdu_job")] then
             local target = GetGlobalString("rdu_job") == "rescue" and "Станция" or "Цель"
             title = title .. "    ·    " .. target .. " " .. direction()
         end
@@ -90,6 +109,10 @@ if CLIENT then
         end
         local current = line("", true)
         local hint = line("", false)
+        local systems = line("", true)
+        local effects = line("", false)
+        local change = line("", false)
+        local priority = line("", true)
         local last
         local think = board.Think
         board.Think = function(self)
@@ -97,12 +120,22 @@ if CLIENT then
             local title, instruction = status()
             local total = LocalPlayer():GetNWInt("rdu_jobs_won")
             local header = title .. "    •    Завершено: " .. total
-            if last == header .. instruction then return end
-            last = header .. instruction
+            local summary = RDU.BaseSummary()
+            local note = GetGlobalString("rdu_base_note")
+            local display = header .. instruction .. summary .. note
+            if last == display then return end
+            last = display
+            systems:SetText(summary)
+            effects:SetText(RDU.BaseEffects())
+            change:SetText(note)
+            priority:SetText(RDU.Priority())
             current:SetText(header)
             hint:SetText(instruction ~= "" and instruction or "Сервер сам объявит следующее задание.")
         end
-        for _, key in ipairs({"escort","relay","rescue"}) do
+        line("Как повлиять на базу", true)
+        line("Платформа пополняет энергию, коридор — разведку. Доставка даёт резерв только исправной системе. Срыв вылета расходует запас энергии.", false)
+        line("Сопровождение питает платформу, узлы ускоряют выдачу заданий, разведчики помогают отвлечь дрона перехвата. Победа улучшает систему, тайм-аут ухудшает.", false)
+        for _, key in ipairs({"escort","relay","rescue","repair","survey"}) do
             line(jobs[key].name, true)
             line(jobs[key].detail, false)
         end
@@ -111,7 +144,7 @@ if CLIENT then
     return
 end
 
-local event, previous
+local event
 local nextStart, nextTick = 0, 0
 local scanner = "models/combine_scanner.mdl"
 local alert, ready = Color(255,158,57), Color(73,223,237)
@@ -151,12 +184,17 @@ local function schedule(at)
     SetGlobalString("rdu_job", "")
     SetGlobalInt("rdu_done", 0)
     SetGlobalInt("rdu_goal", 0)
+    SetGlobalInt("rdu_scan", 0)
+    SetGlobalString("rdu_fault", "")
 end
 
 local function finish(now, result)
     local closed = event
     event = nil
-    schedule(result == "empty" and 0 or now + 45)
+    if result == "won" or result == "timeout" then
+        RDU.ResolveDuty(closed.key, closed.focus, result == "won")
+    end
+    schedule(result == "empty" and 0 or now + RDU.DutyDelay())
     for _, ent in ipairs(closed.objects) do
         if IsValid(ent) then ent:Remove() end
     end
@@ -175,7 +213,9 @@ end
 
 local function guide(e)
     local point
-    if e.key == "escort" then
+    if e.key == "repair" or e.key == "survey" then
+        point = e.points[e.done+1]
+    elseif e.key == "escort" then
         point = e.bot:GetPos()
     elseif e.key == "rescue" then
         point = e.station:GetPos()
@@ -191,12 +231,7 @@ local function guide(e)
 end
 
 local function begin(now, count, origin)
-    local choices = {}
-    for _, key in ipairs({"escort","relay","rescue"}) do
-        if key ~= previous then choices[#choices+1] = key end
-    end
-    local key = choices[math.random(#choices)]
-    previous = key
+    local key, focus = RDU.NextDuty()
     local goal = math.min(5, count+2)
     local sign = math.random(2) == 1 and 1 or -1
     local points = {}
@@ -204,11 +239,23 @@ local function begin(now, count, origin)
         points[i] = origin + Vector(-820 + 1640*i/goal, sign*(i%2 == 0 and 680 or 1120), 0)
     end
     event = {
-        key=key, deadline=now+jobs[key].seconds, objects={}, participants={}, carrying={},
+        key=key, focus=focus, deadline=now+jobs[key].seconds, objects={}, participants={}, carrying={},
         points=points, goal=goal, done=0, resume=now, nodes={}, last=now
     }
     local e = event
-    if key == "escort" then
+    if key == "repair" then
+        SetGlobalString("rdu_fault", focus)
+        for i = 1, goal do
+            local node = spawn("models/props_c17/consolebox01a.mdl", points[i], "")
+            if not node then return finish(now, "error") end
+            e.nodes[i] = node
+        end
+        mark(e.nodes[1], "Аварийный пульт 1", "restore")
+    elseif key == "survey" then
+        e.scan = 0
+        e.beacon = spawn("models/props_c17/oildrum001.mdl", points[1], "Маяк 1")
+        e.bot = spawn(scanner, points[1]+Vector(0,0,86), "")
+    elseif key == "escort" then
         e.bot = spawn(scanner, points[0]+Vector(0,0,54), "Ремонтный дрон")
         e.beacon = spawn("models/props_c17/oildrum001.mdl", points[1], "Остановка 1")
     elseif key == "relay" then
@@ -228,7 +275,9 @@ local function begin(now, count, origin)
             e.nodes[i] = bot
         end
     end
-    local expected = key=="escort" and 2 or goal+1
+    local expected = goal + 1
+    if key == "escort" or key == "survey" then expected = 2 end
+    if key == "repair" then expected = goal end
     if #e.objects ~= expected then return finish(now, "error") end
     guide(e)
     SetGlobalInt("rdu_goal",goal)
@@ -254,7 +303,14 @@ function RDU.UseDuty(ply, now)
     local ent = RDU.FindTarget(ply:EyePos(),ply:GetAimVector(),e.objects)
     if not IsValid(ent) then return false end
     local action = ent:GetNWString("rdu_action")
-    if action == "reboot" then
+    if action == "restore" and ent == e.nodes[e.done+1] then
+        mark(ent, "")
+        credit(ply, now)
+        if event then
+            local index = e.done + 1
+            mark(e.nodes[index], "Аварийный пульт " .. index, "restore")
+        end
+    elseif action == "reboot" then
         e.waiting = false
         mark(ent,"Ремонтный дрон")
         credit(ply, now)
@@ -380,6 +436,34 @@ local function interfere(e, now, distance)
     end
 end
 
+local function survey(e, players, now, dt)
+    local operator
+    local point = e.points[e.done+1]
+    for _, ply in ipairs(players) do
+        if ply:Alive() and ply:GetNWInt("rdu_serial") > 0 and
+            (ply:GetPos() - point):LengthSqr() <= 140^2 then
+            operator = ply
+            e.participants[ply:SteamID64()] = true
+        end
+    end
+    if not operator then return end
+    local before = math.floor(e.scan)
+    e.scan = e.scan + dt
+    if e.scan >= 8 then
+        e.scan = 0
+        SetGlobalInt("rdu_scan", 0)
+        credit(operator, now)
+        if event then
+            local index = e.done + 1
+            e.beacon:SetPos(e.points[index])
+            e.bot:SetPos(e.points[index] + Vector(0,0,86))
+            mark(e.beacon, "Маяк " .. index)
+        end
+    elseif math.floor(e.scan) ~= before then
+        SetGlobalInt("rdu_scan", math.floor(e.scan))
+    end
+end
+
 function RDU.DutyThink(now, origin)
     if now < nextTick then return end
     nextTick = now + (event and 0.1 or 1)
@@ -404,7 +488,10 @@ function RDU.DutyThink(now, origin)
     end
     local dt = math.min(0.25,now-e.last)
     e.last = now
-    if e.key == "escort" then
+    if e.key == "repair" then return end
+    if e.key == "survey" then
+        survey(e, players, now, dt)
+    elseif e.key == "escort" then
         escort(e,players,dt*105)
         if now >= e.resume then
             guide(e)

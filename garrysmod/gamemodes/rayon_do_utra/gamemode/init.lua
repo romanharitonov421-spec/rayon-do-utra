@@ -1,3 +1,4 @@
+AddCSLuaFile("garrison.lua")
 AddCSLuaFile("operations.lua")
 AddCSLuaFile("service.lua")
 AddCSLuaFile("platoons.lua")
@@ -5,13 +6,14 @@ AddCSLuaFile("cl_init.lua")
 AddCSLuaFile("shared.lua")
 include("shared.lua")
 include("service.lua")
+include("garrison.lua")
 include("operations.lua")
 include("platoons.lua")
 local Round = include("round.lua")
 
 local points = RDU.points
 local scene, actions, crates, beacons = {}, {}, {}, {}
-local round, origin, platform, travelStart
+local round, origin, platform, travelStart, travelDuration
 local nextUpdate = 0
 local nextHeartbeat = 0
 local participants = {}
@@ -50,6 +52,7 @@ local function contribute(ply)
 end
 
 local function rewardContributors()
+    RDU.ResolveFlight(round.route, true)
     for _, ply in ipairs(player.GetHumans()) do
         local id = ply:SteamID64()
         if participants[id] and RDU.CreditFlight(ply, round.route) then
@@ -257,7 +260,7 @@ local function startRound()
                 "Дрон перехвата", colors.red, "drone")
             nextVisit = CurTime() + 8
             SetGlobalBool("rdu_patrol", true)
-            announce("Дрон ищет свободный груз. Подойдите и нажмите E, чтобы отвлечь его на 20 секунд.")
+            announce("Дрон ищет свободный груз. Подойдите и нажмите E, чтобы отвлечь его на " .. RDU.DistractionTime() .. " с.")
         end
         publish()
         announce("Вылет через 10 минут. Доставьте на площадку оба ящика со склада.")
@@ -267,6 +270,7 @@ end
 local function timeout(now)
     if round.phase ~= "active" or now < round.deadline then return end
     round:Tick(now)
+    RDU.ResolveFlight(round.route, false)
     announce("Окно вылета закрыто. Перезапуск через терминал у шаттла.")
     publish()
 end
@@ -324,9 +328,10 @@ end
 
 local function dispatch()
     if not round:Dispatch() then return false end
+    travelDuration = RDU.PlatformTime()
     travelStart = CurTime()
     sound.Play("buttons/button9.wav", origin + points.launch, 84)
-    announce("Платформа отправилась. Встречайте груз на площадке.")
+    announce("Платформа в пути. До прибытия " .. travelDuration .. " с.")
     return true
 end
 
@@ -458,9 +463,10 @@ function GM:KeyPress(ply, key)
     if action == "drone" then
         if CurTime() >= nextVisit then contribute(ply) end
         droneTarget = nil
-        nextVisit = CurTime() + 20
+        local pause = RDU.DistractionTime()
+        nextVisit = CurTime() + pause
         drone:SetPos(origin + Vector(100, -400, 64))
-        message(ply, "Дрон отступил на 20 секунд.")
+        message(ply, "Дрон отступил на " .. pause .. " с.")
     elseif action == "power" or (action == "radio" and soloRole == "cargo" and IsValid(helper)) then
         usePower(ply)
     elseif action == "pick" and ply:GetNWBool("rdu_rescue") then
@@ -505,7 +511,7 @@ function GM:Think()
     patrol(now)
 
     if travelStart then
-        local progress = math.Clamp((now - travelStart) / RDU.travelTime, 0, 1)
+        local progress = math.Clamp((now - travelStart) / travelDuration, 0, 1)
         platform:SetPos(origin + LerpVector(progress, points.platform, points.platformEnd) + Vector(0, 0, 7))
         for id, ent in ipairs(crates) do ent:SetPos(platform:GetPos() + cargoOnPlatform(id)) end
         if progress == 1 and round:Arrive() then

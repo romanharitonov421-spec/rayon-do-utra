@@ -1,4 +1,5 @@
 include("shared.lua")
+include("garrison.lua")
 include("operations.lua")
 
 local white = Color(237, 243, 246)
@@ -34,7 +35,7 @@ local function prompt(action, phase, route)
     local verbs = {
         power = "Заряд подан",
         radio = "Заряд подан",
-        drone = "Отвлечь дрона на 20 секунд",
+        drone = "Отвлечь дрона на " .. RDU.DistractionTime() .. " с",
         pick = "Взять ящик",
         launch = "Запустить платформу",
         load = "Поставить ящик на платформу",
