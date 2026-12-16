@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+**/__pycache__/
+.vs/
+.cache/
+.local/
+*.db
+*.db-*
+*.sqlite*
+rayon-*.json
+officers.json
+*.user
+*.sln*
+Code/*.csproj

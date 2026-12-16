@@ -1,0 +1,18 @@
+{
+  "Title": "Район до утра • Гарнизон 08",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "rayon",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Mounts": [],
+  "Metadata": {
+    "MaxPlayers": 24, "MinPlayers": 1, "TickRate": 30,
+    "GameNetworkType": "Multiplayer", "MapSelect": "Unrestricted", "MapList": [],
+    "MapSettings": { "NeedsMap": false, "UseCreateGameModal": false },
+    "StartupScene": "garrison.scene", "LaunchMode": "Normal",
+    "CsProjName": "Rayon", "Coop": true, "ControlModes": { "Keyboard": true }
+  }
+}
