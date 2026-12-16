@@ -1,3 +1,4 @@
+AddCSLuaFile("shop.lua")
 AddCSLuaFile("bank.lua")
 AddCSLuaFile("supply.lua")
 AddCSLuaFile("garrison.lua")

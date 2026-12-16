@@ -82,7 +82,7 @@ if SERVER then
     local schema = query("PRAGMA table_info(rdu_service)")
     if not schema then return end
     for _, column in ipairs(schema) do columns[column.name] = true end
-    for _, field in ipairs({"grade", "retry", "officer", "jobs_won", "paid_seconds"}) do
+    for _, field in ipairs({"grade", "retry", "officer", "jobs_won", "paid_seconds", "uniform", "badge"}) do
         if not columns[field] and query("ALTER TABLE rdu_service ADD COLUMN " .. field .. " INTEGER") == false then
             return
         end
@@ -113,7 +113,11 @@ if SERVER then
         if not ply.rduClock then
             ply.rduClock = {seconds = tonumber(record.paid_seconds) or 0, pending = 0}
         end
-        local model = models[tonumber(record.appearance)] or models[1]
+        local base = models[tonumber(record.appearance)] or models[1]
+        ply:SetNWString("rdu_base_model", base)
+        ply:SetNWInt("rdu_uniform", tonumber(record.uniform) or 0)
+        ply:SetNWInt("rdu_badge", tonumber(record.badge) or 0)
+        local model = RDU.UniformModel(base, ply:GetNWInt("rdu_uniform"))
         if ply:GetModel() ~= model then ply:SetModel(model) end
     end
 
@@ -313,7 +317,7 @@ local function openRecord()
             local mark = rank == current and "   ◀" or ""
             label(rank.flights .. "   /   " .. rank.name .. "   ·   " .. rank.salary .. " кр." .. (i > automaticLimit and "   ·   аттестация" or "") .. mark)
         end
-        row("DButton", 32, "Банк гарнизона   •   Оклад " .. current.salary .. " кр. за 15 мин").DoClick = function()
+        row("DButton", 32, "Банк гарнизона   •   Магазин   •   Переводы").DoClick = function()
             window:Close()
             RunConsoleCommand("rdu_bank")
         end

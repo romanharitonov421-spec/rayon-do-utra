@@ -1,3 +1,4 @@
+include("shop.lua")
 local interval = 15 * 60
 local amounts = {25, 50, 100}
 local reasons = {"Инициатива", "Помощь взводу", "Наставничество"}
@@ -11,7 +12,7 @@ end
 if SERVER then
     util.AddNetworkString("rdu_statement")
     return function(query, findMember)
-        -- The account balance is the sum of its immutable receipts.
+        -- Keep the original credit history intact when upgrading existing accounts.
         query([[CREATE TABLE IF NOT EXISTS rdu_credits (
             id INTEGER PRIMARY KEY AUTOINCREMENT, recipient INTEGER NOT NULL,
             amount INTEGER NOT NULL CHECK(amount > 0), created INTEGER NOT NULL,
@@ -19,6 +20,23 @@ if SERVER then
         )]])
         query("CREATE INDEX IF NOT EXISTS rdu_recipient ON rdu_credits(recipient,id)")
         query("CREATE INDEX IF NOT EXISTS rdu_issuer ON rdu_credits(issuer,created)")
+
+        -- A transfer has one stored row. Both accounts see it with opposite signs.
+        -- A purchase doubles as proof of ownership, unique per player and item.
+        query([[CREATE TABLE IF NOT EXISTS rdu_spending (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL,
+            amount INTEGER NOT NULL CHECK(amount > 0), created INTEGER NOT NULL,
+            item INTEGER, destination INTEGER, outgoing TEXT NOT NULL, incoming TEXT,
+            UNIQUE(owner,item), CHECK((item IS NULL) <> (destination IS NULL)),
+            CHECK(destination IS NULL OR destination <> owner)
+        )]])
+        query("CREATE INDEX IF NOT EXISTS rdu_outgoing ON rdu_spending(owner,id)")
+        query("CREATE INDEX IF NOT EXISTS rdu_incoming ON rdu_spending(destination,id)")
+        query([[CREATE VIEW IF NOT EXISTS rdu_ledger AS
+            SELECT recipient, amount, created, description, id, 0 AS spending FROM rdu_credits
+            UNION ALL SELECT owner, -amount, created, outgoing, id, 1 FROM rdu_spending
+            UNION ALL SELECT destination, amount, created, incoming, id, 1 FROM rdu_spending
+                WHERE destination IS NOT NULL]])
 
         local function oneChange(statement)
             if query(statement) == false then return false end
@@ -135,15 +153,19 @@ if SERVER then
             actor:ChatPrint("Премия " .. amount .. " кр. · " .. RDU.Identity(target) .. " · Осталось " .. (left-amount) .. " кр.")
         end)
 
-        concommand.Add("rdu_bank", function(ply)
-            if not ready(ply, "rduNextBank") then return end
+        local function statement(ply, shop)
             settle(ply, CurTime(), false)
             local id = ply:GetNWInt("rdu_serial")
-            local total = query("SELECT COALESCE(SUM(amount),0) AS balance FROM rdu_credits WHERE recipient=" .. id)
-            local rows = query("SELECT * FROM rdu_credits WHERE recipient=" .. id .. " ORDER BY id DESC LIMIT " .. entries)
+            local total = query("SELECT COALESCE(SUM(amount),0) AS balance FROM rdu_ledger WHERE recipient=" .. id)
+            local rows = query("SELECT * FROM rdu_ledger WHERE recipient=" .. id ..
+                " ORDER BY created DESC, spending DESC, id DESC LIMIT " .. entries)
+            local revision = query("SELECT COALESCE(MAX(id),0) AS rev FROM rdu_spending WHERE owner=" .. id)
+            local owned = query("SELECT item FROM rdu_spending WHERE item IS NOT NULL AND owner=" .. id)
             local left = 0
             if commander(ply) then left = budget(id) end
-            if not total or rows == false or not left then return ply:ChatPrint("Выписка недоступна.") end
+            if not total or rows == false or not left or not revision or owned == false then
+                return ply:ChatPrint("Выписка недоступна.")
+            end
             local clock = ply.rduClock
             net.Start("rdu_statement")
             net.WriteString(tostring(total[1].balance))
@@ -153,9 +175,75 @@ if SERVER then
             for _, row in ipairs(rows or {}) do
                 net.WriteString(os.date("!%d.%m %H:%M", tonumber(row.created)))
                 net.WriteString(row.description)
-                net.WriteUInt(tonumber(row.amount), 16)
+                net.WriteInt(tonumber(row.amount), 32)
             end
+            net.WriteString(tostring(revision[1].rev))
+            net.WriteBool(shop)
+            net.WriteUInt(ply:GetNWInt("rdu_uniform"), 8)
+            net.WriteUInt(ply:GetNWInt("rdu_badge"), 8)
+            net.WriteUInt(owned and #owned or 0, 8)
+            for _, row in ipairs(owned or {}) do net.WriteUInt(tonumber(row.item), 8) end
             net.Send(ply)
+        end
+
+        concommand.Add("rdu_bank", function(ply, _, args)
+            if ready(ply, "rduNextBank") then statement(ply, args and args[1] == "shop" or false) end
+        end)
+
+        local function spend(ply, revision, amount, item, target, memo)
+            if not revision or not revision:match("^%d+$") or #revision > 19 then return false end
+            local owner = ply:GetNWInt("rdu_serial")
+            local dest = target and target:GetNWInt("rdu_serial") or "NULL"
+            local incoming = target and sql.SQLStr("От " .. RDU.Identity(ply)) or "NULL"
+            -- Check the balance and last outgoing ID in the insert itself. A stale
+            -- button or replay cannot debit an account for the same action twice.
+            local ok = oneChange(string.format([[INSERT OR IGNORE INTO rdu_spending
+                (owner,amount,created,item,destination,outgoing,incoming)
+                SELECT %d,%d,%d,%s,%s,%s,%s
+                WHERE (SELECT COALESCE(MAX(id),0) FROM rdu_spending WHERE owner=%d)=%s
+                AND (SELECT COALESCE(SUM(amount),0) FROM rdu_ledger WHERE recipient=%d)>=%d]],
+                owner, amount, os.time(), item or "NULL", dest, sql.SQLStr(memo), incoming,
+                owner, revision, owner, amount))
+            if not ok then ply:ChatPrint("Списание не выполнено. Обновите выписку и проверьте баланс.") end
+            return ok
+        end
+
+        concommand.Add("rdu_transfer", function(ply, _, args)
+            if not ready(ply, "rduNextSpend") then return end
+            local target = findMember(tonumber(args[1]))
+            if not target or target == ply or not target.rduClock then
+                return ply:ChatPrint("Для перевода нужен другой игрок онлайн.")
+            end
+            local amount = RDU.TransferAmount(args[2])
+            if not amount then return ply:ChatPrint("Введите целое число от 1 до 10 000.") end
+            local memo = "Кому " .. RDU.Identity(target)
+            if spend(ply, args[3], amount, nil, target, memo) then
+                ply:ChatPrint("[Банк] −" .. amount .. " кр. · " .. memo)
+                target:ChatPrint("[Банк] +" .. amount .. " кр. · От " .. RDU.Identity(ply))
+            end
+            statement(ply, false)
+        end)
+
+        concommand.Add("rdu_shop", function(ply, _, args)
+            local action, key = args[1], tonumber(args[2])
+            if not ready(ply, action == "buy" and "rduNextSpend" or "rduNextWear") then return end
+            local item = RDU.Catalog[key]
+            if not item then return end
+            local owner = ply:GetNWInt("rdu_serial")
+            if action == "buy" then
+                if spend(ply, args[3], item.price, key, nil, "Магазин · " .. item.name) then
+                    ply:ChatPrint("В гардероб добавлено: " .. item.name)
+                end
+            elseif action == "wear" or action == "reset" then
+                local update = string.format("UPDATE rdu_service SET %s=%d WHERE serial=%d",
+                    item.slot, action == "reset" and 0 or key, owner)
+                if action == "wear" then
+                    update = update .. string.format(" AND EXISTS(SELECT 1 FROM rdu_spending WHERE owner=%d AND item=%d)",owner,key)
+                end
+                if not oneChange(update) then return ply:ChatPrint("Не удалось сменить облик. Проверьте гардероб.") end
+                RDU.LoadRecord(ply)
+            else return end
+            statement(ply, true)
         end)
     end
 end
@@ -193,11 +281,26 @@ net.Receive("rdu_statement", function()
         rank.name, rank.salary, math.floor(remaining/60), remaining%60)):SetFont("RDU_Text")
     row("DButton", "Обновить выписку").DoClick = function() RunConsoleCommand("rdu_bank") end
     local count = net.ReadUInt(4)
-    row("DLabel", count == 0 and "Зачислений пока нет" or "Последние зачисления   /   UTC"):SetFont("RDU_Text")
+    local history = {}
     for i=1,count do
-        local date, memo, amount = net.ReadString(), net.ReadString(), net.ReadUInt(16)
-        row("DLabel", date .. "    +" .. amount .. " кр.    " .. memo):SetFont("RDU_Text")
+        local date, memo, amount = net.ReadString(), net.ReadString(), net.ReadInt(32)
+        history[i] = string.format("%s    %+d кр.    %s", date, amount, memo)
     end
+    local revision, shop = net.ReadString(), net.ReadBool()
+    local equipped = {uniform=net.ReadUInt(8), badge=net.ReadUInt(8)}
+    local owned = {}
+    for i=1,net.ReadUInt(8) do owned[net.ReadUInt(8)] = true end
+    local function wardrobe()
+        panel:Close()
+        RDU.OpenShop(tonumber(balance), revision, owned, equipped)
+    end
+    if shop then return wardrobe() end
+    row("DButton", "Магазин и гардероб").DoClick = wardrobe
+    row("DButton", "Перевести кредиты").DoClick = function()
+        RDU.OpenTransfer(tonumber(balance), revision)
+    end
+    row("DLabel", count == 0 and "Операций пока нет" or "Последние операции   /   UTC"):SetFont("RDU_Text")
+    for _, text in ipairs(history) do row("DLabel", text):SetFont("RDU_Text") end
     if not commander(me) then return end
     row("DLabel", "Премия командования   ·   Доступно до 00:00 UTC: " .. left .. " кр."):SetFont("RDU_Text")
     if left == 0 then return end
