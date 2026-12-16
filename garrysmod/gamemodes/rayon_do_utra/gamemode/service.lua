@@ -1,12 +1,12 @@
 local automaticLimit = 4 -- Sergeant
 RDU.Ranks = {
-    {name = "Кадет", flights = 0},
-    {name = "Рядовой", flights = 1},
-    {name = "Капрал", flights = 3},
-    {name = "Сержант", flights = 6},
-    {name = "Старшина", flights = 10},
-    {name = "Лейтенант", flights = 15},
-    {name = "Капитан", flights = 21}
+    {name = "Кадет", flights = 0, salary = 60},
+    {name = "Рядовой", flights = 1, salary = 75},
+    {name = "Капрал", flights = 3, salary = 90},
+    {name = "Сержант", flights = 6, salary = 110},
+    {name = "Старшина", flights = 10, salary = 130},
+    {name = "Лейтенант", flights = 15, salary = 155},
+    {name = "Капитан", flights = 21, salary = 180}
 }
 
 local models = {
@@ -82,7 +82,7 @@ if SERVER then
     local schema = query("PRAGMA table_info(rdu_service)")
     if not schema then return end
     for _, column in ipairs(schema) do columns[column.name] = true end
-    for _, field in ipairs({"grade", "retry", "officer", "jobs_won"}) do
+    for _, field in ipairs({"grade", "retry", "officer", "jobs_won", "paid_seconds"}) do
         if not columns[field] and query("ALTER TABLE rdu_service ADD COLUMN " .. field .. " INTEGER") == false then
             return
         end
@@ -110,6 +110,9 @@ if SERVER then
         ply:SetNWInt("rdu_jobs_won", jobs)
         ply:SetNWInt("rdu_xp", (tonumber(record.platform) + tonumber(record.corridor)) * 50 + jobs * 25)
         ply:SetNWInt("rdu_serial", tonumber(record.serial))
+        if not ply.rduClock then
+            ply.rduClock = {seconds = tonumber(record.paid_seconds) or 0, pending = 0}
+        end
         local model = models[tonumber(record.appearance)] or models[1]
         if ply:GetModel() ~= model then ply:SetModel(model) end
     end
@@ -167,10 +170,9 @@ if SERVER then
         local previous = RDU.ServiceRank(ply)
         local wasDue = RDU.ReviewDue(ply)
         local xp = ply:GetNWInt("rdu_xp")
-        -- Commit the route and flight counter together, including repeat flights.
-        local result = query("UPDATE rdu_service SET flights = flights + 1, "
-            .. rewards[route] .. " WHERE account = " .. id)
-        if result == false then
+        -- The service record and its payment must commit together.
+        local update = "UPDATE rdu_service SET flights = flights + 1, " .. rewards[route] .. " WHERE account = " .. id
+        if not RDU.PayMission(ply, route, update) then
             ply:ChatPrint("Сервер не смог сохранить вылет. Сообщите администратору.")
             return false
         end
@@ -202,6 +204,8 @@ if SERVER then
             end
         end
     end
+
+    include("bank.lua")(query, findMember)
 
     -- Delegation belongs to the server console, independently of temporary platoon roles.
     concommand.Add("rdu_officer", function(actor, _, args)
@@ -260,6 +264,8 @@ if SERVER then
     return
 end
 
+include("bank.lua")
+
 local window
 local function openRecord()
     if IsValid(window) then window:Remove() end
@@ -305,9 +311,12 @@ local function openRecord()
         end
         for i, rank in ipairs(RDU.Ranks) do
             local mark = rank == current and "   ◀" or ""
-            label(rank.flights .. "   /   " .. rank.name .. (i > automaticLimit and "   ·   аттестация" or "") .. mark)
+            label(rank.flights .. "   /   " .. rank.name .. "   ·   " .. rank.salary .. " кр." .. (i > automaticLimit and "   ·   аттестация" or "") .. mark)
         end
-        label("В зачёт идут успешные вылеты с вашим участием.")
+        row("DButton", 32, "Банк гарнизона   •   Оклад " .. current.salary .. " кр. за 15 мин").DoClick = function()
+            window:Close()
+            RunConsoleCommand("rdu_bank")
+        end
         local retry = ply:GetNWInt("rdu_retry")
         local think = window.Think
         window.Think = function(self)
