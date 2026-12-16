@@ -1,0 +1,17 @@
+{
+  "__guid": "ec293c26-183b-418d-93ba-76c86178beb3",
+  "GameObjects": [
+    {
+      "__guid": "c05f400d-9e16-4afc-93aa-36d21a5b41f8", "__version": 2, "Flags": 0,
+      "Name": "Garrison 08", "Position": "0,0,0", "Rotation": "0,0,0,1", "Scale": "1,1,1",
+      "Tags": "", "Enabled": true, "NetworkMode": 1, "NetworkFlags": 0,
+      "NetworkOrphaned": 0, "NetworkTransmit": true, "OwnerTransfer": 1,
+      "Components": [
+        {"__type":"Rayon.GarrisonHost","__guid":"c6f2c341-b8c4-4502-a6da-90c11b9a906e","__enabled":true,"Flags":0,"__version":1}
+      ],
+      "Children": []
+    }
+  ],
+  "SceneProperties": {"NetworkInterpolation":true,"PhysicsMode":"Physics3D","TimeScale":1,"WantsSystemScene":false,"Metadata":{}},
+  "ResourceVersion": 3, "__references": [], "__version": 3
+}
