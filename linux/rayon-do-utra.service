@@ -1,0 +1,18 @@
+[Unit]
+Description=Rayon do utra Garry's Mod server
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=4
+
+[Service]
+User=gmod
+Group=gmod
+WorkingDirectory=/srv/rayon-do-utra
+ExecStart=/srv/rayon-do-utra/srcds_run -norestart -game garrysmod -console +gamemode rayon_do_utra +map gm_flatgrass +maxplayers 2 +sv_lan 1 +sv_hibernate_think 1
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=25
+
+[Install]
+WantedBy=multi-user.target

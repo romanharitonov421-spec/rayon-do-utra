@@ -1,0 +1,6 @@
+[Unit]
+Description=Watch the Rayon do utra Lua heartbeat
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/rayon-do-utra/watchdog.py
