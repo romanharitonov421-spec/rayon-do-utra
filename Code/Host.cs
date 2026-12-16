@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Sandbox;
+using Sandbox.Compression;
+using System.Text;
+using static Sandbox.Internal.GlobalGameNamespace;
+
+namespace Rayon;
+
+public sealed class GarrisonHost : Component, Component.INetworkListener
+{
+    sealed class Session
+    {
+        public Player User;
+        public Terminal Menu;
+        public double Window;
+        public int Commands,Inputs;
+        public bool Allow(double now,bool input)
+        {
+            if(now>=Window){Window=now+1;Commands=Inputs=0;}
+            return input?++Inputs<=45:++Commands<=12;
+        }
+    }
+    readonly Dictionary<Connection,Session> clients=new();
+    Rules game;
+    Client client;
+    long sequence;
+    double updateAt,saveAt,heartbeat;
+    static long Utc()=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    static readonly string[] Slots=["rayon-a.json","rayon-b.json"];
+
+    protected override async Task OnLoad()
+    {
+        if(Scene.IsEditor)return;
+        if(!Networking.IsActive && Networking.IsHost)
+        {
+            await Task.DelayRealtimeSeconds(.1f);
+            Networking.CreateLobby(new(){Hidden=true,DestroyWhenHostLeaves=true,MaxPlayers=24});
+        }
+    }
+    void StartHost()
+    {
+        if(game!=null)return;
+        var disk=FileSystem.Data;
+        Archive best=null;
+        foreach(var slot in Slots.Where(disk.FileExists))
+        {
+            try
+            {
+                var a=Json.Deserialize<Archive>(disk.ReadAllText(slot));
+                if(a?.Valid()==true && (best==null||a.Revision>best.Revision))best=a;
+            }
+            catch(Exception e){Log.Warning(e.Message);}
+        }
+        if(best==null && Slots.Any(disk.FileExists))throw new InvalidOperationException("Нет читаемой копии гарнизона. Запись остановлена.");
+        game=new Rules(best??new Archive(),Utc(),(int)(Utc()%int.MaxValue));
+        if(disk.FileExists("officers.json"))
+        {
+            var ids=Json.Deserialize<List<string>>(disk.ReadAllText("officers.json"));
+            if(ids==null || ids.Any(i=>!ulong.TryParse(i,out var n)||n==0))throw new InvalidOperationException("Проверьте officers.json");
+            game.Data.Officers=ids.Distinct().ToList();
+        }
+    }
+    void Save()
+    {
+        if(game==null||!Networking.IsHost)return;
+        var a=game.Data;
+        if(!a.Valid())throw new InvalidOperationException("Недопустимое состояние гарнизона");
+        long next=a.Revision+1;
+        a.Revision=next;
+        try
+        {
+            string path=Slots[next%2],json=Json.Serialize(a);
+            FileSystem.Data.WriteAllText(path,json);
+            if(FileSystem.Data.ReadAllText(path)!=json)throw new InvalidOperationException("Ошибка записи "+path);
+            game.Dirty=false;
+        }
+        catch(Exception ex){a.Revision--;game.Dirty=true;Log.Error(ex.Message);}
+        saveAt=game.Now+15;
+    }
+    public void OnActive(Connection c)
+    {
+        if(!Networking.IsHost||c.IsDedicatedServer||clients.ContainsKey(c))return;
+        StartHost();
+        if(!c.IsHost){c.CanSpawnObjects=false;c.CanRefreshObjects=false;c.CanDestroyObjects=false;}
+        var id=c.SteamId.ValueUnsigned.ToString();
+        if(id=="0")id="session-"+c.Id;
+        if(game.Online.ContainsKey(id))return;
+        var user=game.Join(id,c.IsHost);
+        var session=new Session{User=user,Menu=new Terminal(game,user)};
+        clients.Add(c,session);
+        session.Menu.Show(user.Id==0?"register":"tasks");
+        Reply(c,session);
+    }
+    public void OnDisconnected(Connection c)
+    {
+        if(!clients.Remove(c,out var s))return;
+        game.Leave(s.User);Save();
+    }
+    protected override void OnStart()
+    {
+        if(Scene.IsEditor)return;
+        if(!Application.IsDedicatedServer)client=new Client(this);
+        if(Networking.IsHost)
+        {
+            StartHost();
+            if(client!=null)
+            {
+                OnActive(Connection.Local);
+                if(clients.TryGetValue(Connection.Local,out var self))Reply(Connection.Local,self);
+            }
+        }
+        if(client!=null && (!Networking.IsHost||!clients.ContainsKey(Connection.Local)))Send("profile");
+    }
+    protected override void OnUpdate()
+    {
+        if(Scene.IsEditor)return;
+        client?.Update();
+        if(game==null||!Networking.IsHost)return;
+        if(Application.IsDedicatedServer && Time.Now>=heartbeat)
+        {
+            heartbeat=Time.Now+15;
+            FileSystem.Data.WriteAllText("rayon-heartbeat.txt",Utc().ToString());
+        }
+        game.Tick(Time.Delta,Utc());
+        foreach(var pair in clients)
+            if(pair.Value.User.Notice.Length>0)Reply(pair.Key,pair.Value);
+        if(game.Now>=updateAt&&clients.Count>0)
+        {
+            updateAt=game.Now+.075;
+            var frame=Frame.Capture(game,++sequence);
+            client?.Receive(frame);
+            if(clients.Count>(client==null?0:1))Publish(LZ4.CompressFrame(Encoding.UTF8.GetBytes(Json.Serialize(frame))));
+        }
+        if((game.Dirty||game.Now>=saveAt)&&game.Crew.Any())Save();
+    }
+    protected override void OnDestroy(){Save();client?.Dispose();}
+    void Reply(Connection c,Session session)
+    {
+        var p=session.User;
+        var menu=session.Menu.Page;
+        if(c==Connection.Local)client?.Open(p.Id,menu,p.Notice);
+        else using(Rpc.FilterInclude(c))PrivateState(p.Id,menu==null?"":Json.Serialize(menu),p.Notice);
+        p.Notice="";
+    }
+    [Rpc.Broadcast(NetFlags.HostOnly|NetFlags.Unreliable)]
+    void Publish(byte[] payload)
+    {
+        if(!Networking.IsHost)client?.Receive(Json.Deserialize<Frame>(Encoding.UTF8.GetString(LZ4.DecompressFrame(payload))));
+    }
+    [Rpc.Broadcast(NetFlags.HostOnly)]
+    void PrivateState(int id,string menu,string notice)
+    {
+        if(!Networking.IsHost)client?.Open(id,menu==""?null:Json.Deserialize<Screen>(menu),notice);
+    }
+    internal void Send(string op,int token=0,int index=0,string value="")
+    {
+        if(Networking.IsHost)Handle(Connection.Local,op,token,index,value);
+        else Command(op,token,index,value);
+    }
+    [Rpc.Host]
+    void Command(string op,int token,int index,string value)=>Handle(Rpc.Caller,op,token,index,value);
+    void Handle(Connection c,string op,int token,int index,string value)
+    {
+        if(!clients.TryGetValue(c,out var s)||!s.Allow(Time.Now,false))return;
+        var p=s.User;
+        switch(op)
+        {
+            case "unit":case "profile":case "tasks":case "supply":s.Menu.Show(op);break;
+            case "close":if(p.Id!=0)s.Menu.Close();break;
+            case "click":s.Menu.Click(token,index,value);break;
+            case "use":case "drop":
+                if(s.Menu.Page!=null||game.Now<p.NextUse)return;
+                p.NextUse=game.Now+.15;
+                var msg=game.Act(p,op,token);
+                if(msg.StartsWith('@'))s.Menu.Show(msg.Substring(1));else p.Tell(msg);
+                break;
+            default:return;
+        }
+        Reply(c,s);
+    }
+    internal void Move(float f,float r,float yaw,bool sprint,bool use)
+    {
+        if(Networking.IsHost)Drive(Connection.Local,f,r,yaw,sprint,use);
+        else Motion(f,r,yaw,sprint,use);
+    }
+    [Rpc.Host(NetFlags.Unreliable)]
+    void Motion(float f,float r,float yaw,bool sprint,bool use)=>Drive(Rpc.Caller,f,r,yaw,sprint,use);
+    void Drive(Connection c,float f,float r,float yaw,bool sprint,bool use)
+    {
+        if(clients.TryGetValue(c,out var s)&&s.User.Id>0&&s.Menu.Page==null&&s.Allow(Time.Now,true))
+            game.InputState(s.User,f,r,yaw,sprint,use);
+    }
+}

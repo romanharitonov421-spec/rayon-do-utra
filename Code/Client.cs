@@ -1,0 +1,215 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using Sandbox;
+
+namespace Rayon;
+
+internal sealed class Client
+{
+    readonly GameObject root=new("08 • Локальная сцена"){NetworkMode=NetworkMode.Never};
+    readonly CameraComponent eye;
+    readonly DirectionalLight sun;
+    readonly GarrisonHost host;
+    readonly Display hud;
+    readonly List<ModelRenderer> models=new();
+    readonly List<TextRenderer> words=new();
+    int modelCount,wordCount,fixedCount,id;
+    float yaw,pitch,nextInput,noticeUntil;
+    string notice="";
+    readonly List<Port> points=new();
+    static readonly string[][] Groups=[["node","collect","beacon","reboot","deposit"],["launch","power","crate"],["base"],["desk"]];
+    Frame world;
+    Actor me;
+    Screen page;
+    P camera=new(420,170);
+    GameObject Node()=>new(root){NetworkMode=NetworkMode.Never};
+
+    public Client(GarrisonHost link)
+    {
+        host=link;
+        eye=Node().Components.Create<CameraComponent>();
+        eye.IsMainCamera=true;eye.ZNear=1;eye.ZFar=11000;eye.FieldOfView=85;
+        sun=Node().Components.Create<DirectionalLight>();
+        sun.WorldRotation=new Angles(54,35,0).ToRotation();
+        var gui=Node();
+        gui.Components.Create<ScreenPanel>();
+        hud=gui.Components.Create<Display>();
+        hud.Send=host.Send;
+        foreach(var b in Station.Blocks)Box(b.At,b.Z,b.W,b.D,b.H,"#"+b.Color);
+        fixedCount=modelCount;
+    }
+    public void Dispose(){root.Destroy();Mouse.Visibility=MouseVisibility.Auto;}
+    public void Open(int player,Screen menu,string message)
+    {
+        id=player;page=menu;
+        if(!string.IsNullOrEmpty(message)){notice=message;noticeUntil=Time.Now+4;}
+        hud.Menu=menu;
+    }
+    void Box(P at,float height,float w,float d,float h,Color color,float heading=0,bool round=false)
+    {
+        if(modelCount==models.Count)models.Add(Node().Components.Create<ModelRenderer>());
+        var r=models[modelCount++]; r.Enabled=true;
+        var model=round?Model.Sphere:Model.Cube;
+        r.Model=model;r.Tint=color;
+        var size=model.Bounds.Size;
+        r.WorldScale=new Vector3(w/size.x,d/size.y,h/size.z);
+        r.WorldRotation=new Angles(0,heading,0).ToRotation();
+        r.WorldPosition=new Vector3(at.X,at.Y,height)-r.WorldRotation*(model.Bounds.Center*r.WorldScale);
+    }
+    void Label(P at,float z,string txt,Color tint)
+    {
+        if(string.IsNullOrEmpty(txt))return;
+        if(wordCount==words.Count)
+        {
+            var label=Node().Components.Create<TextRenderer>();
+            label.Billboard=TextRenderer.BillboardMode.Always;label.FontSize=32;
+            words.Add(label);
+        }
+        var t=words[wordCount++];t.Enabled=true;t.Text=txt;t.Color=tint;
+        t.Scale=Math.Clamp(at.Distance(camera)*.0007f,.16f,.39f);
+        t.WorldPosition=new(at.X,at.Y,z);
+    }
+    const string Aqua="#79F7FC",Orange="#FFAD52",Dark="#152334",White="#EAF4FF";
+    void Person(P pos,float angle,int face,int suit,int badge)
+    {
+        string fabric=suit==1?"#AA8497":suit==2?"#BFEDEA":"#64839D";
+        var f=P.Heading(angle);var side=new P(-f.Y,f.X);
+        foreach(int sign in new[]{-1,1})
+        {
+            Box(pos+side*(sign*5),14,11,8,28,Dark,angle);
+            Box(pos+side*(sign*13),39,10,7,26,fabric,angle);
+        }
+        Box(pos,39,16,20,28,fabric,angle);
+        Box(pos,31,17,21,4,Dark,angle);
+        Box(pos,61,18,18,18,new[]{"",White,"#D49A71","#785443","#A86C4D"}[face],angle,true);
+        Box(pos+f*7,62,6,17,6,Dark,angle);
+        Box(pos+f*10,62,1,12,2,Aqua,angle);
+        if(badge>0)Box(pos+f*9+side*5,46,2,5,5,badge==3?Aqua:badge==4?Orange:"#C894FF",angle);
+    }
+    void Draw(Port t,P at)
+    {
+        var a=t.At;
+        float distance=at.Distance(a),z=75;
+        string accent=t.Key is "patrol" or "jam"?"#FF576D":t.Key is "post" or "desk" or "antenna"?Orange:Aqua;
+        switch(t.Shape)
+        {
+            case "door":case "panel":
+                a+=new P(0,(t.Key=="exit"?8:-8)*Math.Sign(a.Y));
+                z=t.Key=="panel"?67:86;
+                Box(a,z-12,43,2,3,accent);break;
+            case "sign":z=138;break;
+            case "pad":Box(a,2,92,92,3,accent);z=35;break;
+            case "held":case "crate":
+                float h=t.Shape=="held"?80:19;
+                Box(a,h,37,37,37,"#AE7048");Box(a,h,38,38,6,Orange);z=48;break;
+            case "drone":
+                Box(a,52,34,34,32,Dark,0,true);Box(a,52,38,38,5,accent);
+                Box(a,37,16,16,8,accent);break;
+            case "helper":case "human":Person(a,0,1,2,3);z=85;break;
+            case "cart":Box(a,12,58,48,18,Dark);Box(a,33,49,43,27,Orange);break;
+            case "ship":
+                Box(a,39,112,48,14,Dark);Box(a,45,52,105,32,White);
+                Box(a+new P(0,22),65,42,48,20,"#23899B");z=92;break;
+            case "beacon":Box(a,44,8,8,88,Dark);Box(a,88,23,23,24,Orange,0,true);z=122;break;
+            default:
+                Box(a,21,23,23,42,Dark);Box(a,48,32,32,16,"#416380");
+                Box(a,56,33,33,4,accent);break;
+        }
+        if(distance<(t.Shape=="door"?290:t.Shape=="sign"?1200:610))Label(a,z,t.Name,White);
+    }
+    public void Receive(Frame f)
+    {
+        if(f==null||world!=null&&world.Number>=f.Number)return;
+        world=f;
+        points.Clear();points.AddRange(Station.Ports);points.AddRange(f.Points);
+        var next=f.Crew.FirstOrDefault(q=>q.Id==id);
+        if(next!=null && (me==null || next.Room!=me.Room || next.At.Distance(camera)>120))
+        {yaw=next.Yaw;pitch=0;camera=next.At;}
+        me=next;
+        hud.Ship=me?.Tool==5?f.Points.FirstOrDefault(t=>t.Key=="ship")?.At:null;
+        P at=me?.At??camera;
+        int room=me?.Room??0;
+        modelCount=fixedCount;wordCount=0;
+        eye.BackgroundColor=f.Shift==2?"#12203C":f.Shift==0?"#C78F89":"#739BB5";
+        sun.SkyColor=f.Dark?"#9A5764":f.Shift==2?"#7284AE":"#C1DBED";
+        sun.LightColor=f.Shift==2?"#6177BA":"#FFE8D1";
+        foreach(var t in points)
+            if(Rules.Visible(room,at,t))Draw(t,at);
+        foreach(var q in f.Crew)
+        {
+            if(q.Id==id||q.Room!=room)continue;
+            Person(q.At,q.Yaw,q.Face,q.Suit,q.Badge);
+            if(at.Distance(q.At)<500)Label(q.At,87,q.Tag+" · "+Rules.Jobs[q.Job],Aqua);
+        }
+        if(room>=9)
+            Box(new(Station.X(room),Station.Side(room)*454),120,136,4,10,me.Light==1?Orange:me.Light==2?"#D49BFF":Aqua);
+        for(int k=0;k<2;k++)for(int i=0;i<f.Stock[k];i++)
+        {
+            var pos=room==5?new P(Station.X(5)+(k*2-1)*122,204+i%3*64):new P(-946,k*125-62+i%3*38);
+            float z=room==5?35:18;
+            Box(pos,z+38*(i/3),35,35,35,k==0?Aqua:Orange);
+        }
+        for(int i=modelCount;i<models.Count;i++)models[i].Enabled=false;
+        for(int i=wordCount;i<words.Count;i++)words[i].Enabled=false;
+        hud.Status=f.Status+"    /    "+Station.Rooms[room];
+        hud.Events=string.Join("\n",new[]{f.Duty,f.Sortie,f.Posts,f.Latest}.Where(s=>s.Length>0));
+    }
+    string Direction(Port t)
+    {
+        var d=t.At-me.At;
+        float angle=(MathF.Atan2(d.Y,d.X)*180/MathF.PI-yaw+900)%360-180;
+        return $"{(Math.Abs(angle)<14?"↑":angle>0?"←":"→")}  {t.Name}   {Math.Ceiling(d.Length()/40)} м";
+    }
+    public void Update()
+    {
+        Mouse.Visibility=page!=null?MouseVisibility.Visible:MouseVisibility.Hidden;
+        hud.Toast=Time.Now<noticeUntil?notice:"";
+        if(Input.Keyboard.Pressed("f1"))host.Send("unit");
+        if(Input.Keyboard.Pressed("f2"))host.Send("profile");
+        if(Input.Keyboard.Pressed("f3"))host.Send("tasks");
+        if(Input.Keyboard.Pressed("f4"))host.Send("supply");
+        if(page!=null&&Input.Keyboard.Pressed("tab"))host.Send("close");
+        if(page==null && me!=null)
+        {
+            yaw=(yaw-Input.MouseDelta.x*.115f)%360;
+            pitch=Math.Clamp(pitch+Input.MouseDelta.y*.115f,-78,78);
+            bool shift=Input.Keyboard.Down("shift"),use=Input.Keyboard.Pressed("e");
+            int Key(string k)=>Input.Keyboard.Down(k)?1:0;
+            if(nextInput<=Time.Now||use)
+            {
+                host.Move(Key("w")-Key("s"),Key("d")-Key("a"),yaw,shift,Input.Keyboard.Down("e"));
+                nextInput=Time.Now+.04f;
+            }
+            if(use)host.Send("use",shift?1:0);
+            if(Input.Keyboard.Pressed("r"))host.Send("drop");
+            var near=Rules.Nearest(me.At,yaw,me.Room,points);
+            hud.Hint=near==null?"F1   Взвод     F2   Дело     F3   Задачи     F4   Склад":"[ E ]   "+near.Name+"     /     Shift + E";
+            if(me.Room==0)
+            {
+
+                var targets=new List<string>();
+                foreach(var keys in Groups)
+                {
+                    var t=points.Where(t=>keys.Contains(t.Key)).OrderBy(t=>me.At.Distance(t.At)).FirstOrDefault();
+                    if(t!=null)targets.Add(Direction(t));
+                }
+                if(me.Signal>=0)targets.Add($"Сканер    {me.Signal}%");
+                var post=points.FirstOrDefault(t=>t.Key=="post"&&t.Id==me.Job);
+                if(post!=null)targets.Add(Direction(post));
+                if(me.Tool==4)targets.Add(Direction(new Port("bay",Rules.Bay,"Выгрузка")));
+                if(me.Tool==2)targets.Add(Direction(new Port("clinic",Rules.Clinic,"Медпункт")));
+                hud.Guide=string.Join("\n",targets);
+                if(me.Tool==5)
+                {
+                    var ship=world.Points.FirstOrDefault(x=>x.Key=="ship");
+                    if(ship!=null)hud.Hint=$"К площадке   D {320-ship.At.X:0}    W {2200-ship.At.Y:0}   •   минус — A / S";
+                }
+            }
+            else hud.Guide="";
+        }
+        camera=camera.Towards(me?.At??camera,Time.Delta*305);
+        eye.WorldPosition=new(camera.X,camera.Y,62);
+        eye.WorldRotation=new Angles(pitch,yaw,0).ToRotation();
+    }
+}
