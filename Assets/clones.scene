@@ -1,0 +1,42 @@
+{
+  "__guid": "f6f64c35-ada3-43a3-80c4-b1c254a21e60",
+  "GameObjects": [
+    {
+      "__guid": "57e29347-15eb-458c-b479-a3828ebbd22c",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "Клоны • примерочная 0.9.2",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Tags": "",
+      "Enabled": true,
+      "NetworkMode": 0,
+      "NetworkFlags": 0,
+      "NetworkOrphaned": 0,
+      "NetworkTransmit": false,
+      "OwnerTransfer": 1,
+      "Components": [
+        {
+          "__type": "Rayon.VenatorTest",
+          "Studio": true,
+          "__guid": "3af444b4-abec-4e56-bba6-2574dff3d090",
+          "__enabled": true,
+          "Flags": 0,
+          "__version": 1
+        }
+      ],
+      "Children": []
+    }
+  ],
+  "SceneProperties": {
+    "NetworkInterpolation": true,
+    "PhysicsMode": "Physics3D",
+    "TimeScale": 1,
+    "WantsSystemScene": false,
+    "Metadata": {}
+  },
+  "ResourceVersion": 3,
+  "__references": [],
+  "__version": 3
+}
