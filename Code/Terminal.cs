@@ -29,6 +29,7 @@ public sealed class Terminal
         var s=p.Record;
         if(s==null)key="register";
         else if(p.Test!=null)key="academy";
+        else if(p.Body!=null && key!="kit")key="armory";
         Section=key;
         Page=new(){Token=++serial,Title=p.Tag,Info=""};
         void Line(string line)=>Page.Info+=line+"\n";
@@ -45,6 +46,40 @@ public sealed class Terminal
         bool officer=game.Officer(p);
         switch(key)
         {
+            case "armory":
+                var battle=game.Battle;
+                Page.Title="Нулевой шлюз   /   Арсенал";
+                Line(Armory.Describe(s.Primary));
+                Line(Armory.DescribeRig(s.Rig));
+                Line("1 основное   2 Искра   3 Кромка   R батарея   Ctrl присесть");
+                Line("ЛКМ огонь или удар   ПКМ прицел или отражение   Q импульс");
+                Line("Удерживайте E у станции, реактора или раненого союзника.");
+                Line("Защитите реактор от трёх волн. B открывает это меню.");
+                Line("Блок стоит 7 щита. В тире есть подвижная мишень.");
+                if(data.Lines[0]<0 || data.Stock[0]==0)Line("Проверьте питание перед высадкой.");
+                if(battle!=null)Line($"{battle.Status}   •   на палубе {battle.Team.Count} / {Defense.Limit}");
+                if(p.Body==null && battle?.Running!=true)Act("Войти в общий тир","drill");
+                if(game.Now<game.RaidAt)Line($"Новая оборона через {Math.Ceiling(game.RaidAt-game.Now)} с");
+                else if(battle==null || battle.Stage==Phase.Practice)Act("Начать оборону для всей палубы","defend");
+                else if(p.Body==null&&battle.Running&&battle.Wave<3)Act("Вступить в текущий бой","defend");
+                if(game.Editable(p))Go("Выбрать оружие и броню","kit");
+                if(p.Body!=null)
+                {
+                    if(battle.Running)
+                        Button("Покинуть бой",_=>{
+                            Confirm("Выйти без награды? До конца атаки вернуться нельзя.",()=>game.Act(p,"extract"));return null;
+                        });
+                    else Act("Вернуться на базу","extract");
+                }
+                Line($"Побед   {s.Defenses}");
+                if(s.LastDefense.Length>0)Line(s.LastDefense);
+                break;
+            case "kit":
+                Page.Title="Снаряжение   /   "+Armory.Weapons[s.Primary].Name+" + "+Armory.Rigs[s.Rig].Name;
+                Line("Бесплатная выдача. В бою комплект заблокирован.");
+                foreach(int i in Enumerable.Range(0,3))Act((s.Primary==i?"✓   ":"")+Armory.Describe(i),"primary",i);
+                foreach(int i in Enumerable.Range(0,3))Act((s.Rig==i?"✓   ":"")+Armory.DescribeRig(i),"rig",i);
+                Go("К высадке","armory");break;
             case "register":
                 Page.Title="01   /   Заступить на смену";
                 Line("Введите позывной и выберите внешность. 3–18 букв или цифр.");
@@ -148,14 +183,14 @@ public sealed class Terminal
                 Line("Коридор • несите ящики через середину голубой полосы в док. Платформа • два ящика на погрузку и пуск.");
                 Line("Рейс 17 • выберите профессию и активируйте штаб. "+Rules.Tools[p.Job]);
                 foreach(var row in data.Log)Line(row);
-                Go("Обновить","tasks");Go("Академия","academy");break;
+                Go("B   /   Оборона реактора","armory");Go("Обновить","tasks");Go("Академия","academy");break;
             default:
                 Section="profile";
                 Line($"{Rules.Ranks[s.Rank()]}   •   {s.Flights} вылетов   •   уровень {1+s.Xp()/100}   •   {s.Xp()} XP");
                 Line($"{Rules.Jobs[p.Job]}   /   {Rules.Grades[s.Skill[p.Job]]}   •   {s.Salary()} кр. за 15 мин активности");
                 Line($"Баланс   {s.Balance} кр.   •   до оклада {Math.Ceiling(900-s.Seconds)} с");
                 if(s.Review())Line("Можно пройти аттестацию у командования");
-                Go("Академия и профессии","academy");Go("Банк и переводы","bank");Go("Гардероб и магазин","shop");Go("Взвод","unit");
+                Go("B   /   Арсенал и оборона реактора","armory");Go("Академия и профессии","academy");Go("Банк и переводы","bank");Go("Гардероб и магазин","shop");Go("Взвод","unit");
                 if(officer)Go("Командование","officer");break;
         }
     }
@@ -164,6 +199,7 @@ public sealed class Terminal
         if(Page==null||token!=Page.Token||i<0||i>=buttons.Count||value==null||value.Length>80)return;
         var result=buttons[i](value);
         if(result==null)return;
+        if(result=="@close"){Close();return;}
         if(result.StartsWith('@'))Show(result.Substring(1));
         else {p.Tell(result);Show(Section);}
     }

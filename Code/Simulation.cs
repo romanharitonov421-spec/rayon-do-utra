@@ -21,14 +21,39 @@ public sealed partial class Rules
         foreach(var p in Crew)
         {
             if(p.Test!=null && Now>=p.Test.End){p.Test=null;p.Tell("Время экзамена вышло");}
-            if(Now-p.InputAt>.45){p.Held=false;p.Forward=p.Strafe=0;}
+            if(Now-p.InputAt>(p.Body==null?.45:.22))StopInput(p);
             Pay(p,dt);Walk(p,dt);
         }
-        DutyTick(dt);FlightTick(dt);FieldTick(dt);
+        if(Battle!=null && !OnBase.Any())
+        {
+            if(Duty!=null){Duty.End+=dt; Duty.Resume+=dt;}
+            if(NextJob>0)NextJob+=dt;
+        }
+        else DutyTick(dt);
+        FlightTick(dt);FieldTick(dt);CombatTick(dt);
     }
-    public void InputState(Player p,float f,float r,float yaw,bool sprint,bool held)
+    public static void StopInput(Player p)
     {
-        if(!float.IsFinite(f)||!float.IsFinite(r)||!float.IsFinite(yaw))return;
+        p.Sprint=p.Held=false;
+        p.Forward=p.Strafe=0;
+        p.Body?.CancelInput();
+    }
+    public void InputState(Player p,float f,float r,float yaw,bool sprint,bool held,
+        float pitch=0,Controls buttons=Controls.None)
+    {
+        if(!float.IsFinite(f)||!float.IsFinite(r)||!float.IsFinite(yaw)||!float.IsFinite(pitch))return;
+        if(p.Body is Fighter body)
+        {
+            body.Pitch=Math.Clamp(pitch,-78,78);
+            if(!body.Alive||Battle.Finished){StopInput(p);return;}
+            buttons&=Controls.Fire|Controls.Focus|Controls.Crouch;
+            if((buttons&Controls.Fire)!=0)
+            {
+                if((body.Buttons&Controls.Fire)==0)body.Tap=true;
+                p.Active=Now+60;
+            }
+            body.Buttons=buttons;
+        }
         p.Forward=Math.Clamp(f,-1,1);p.Strafe=Math.Clamp(r,-1,1);p.Yaw=yaw%360;
         p.Sprint=sprint;p.Held=held;p.InputAt=Now;
         if(f!=0 || r!=0 || held)p.Active=Now+60;
@@ -41,6 +66,7 @@ public sealed partial class Rules
     }
     public static bool Visible(int room,P pos,Port t)
     {
+        if(room==Deck.Room)return false;
         if(room==0)
         {
             if(t.Key=="door") return Station.Inside(pos);
@@ -67,11 +93,13 @@ public sealed partial class Rules
     public string Use(Player p,bool alt)
     {
         if(p.Id==0)return "Откройте F2 для регистрации";
+        if(p.Body!=null)return "Удерживайте E для помощи";
         if(p.Tool==5){Release(Field.Posts[4]);return "Пульт свободен";}
         var t=Nearest(p.Pos,p.Yaw,p.Room,Station.Ports.Concat(Outdoor()));
         if(t==null)return "Подойдите ближе и посмотрите на объект";
         switch(t.Key)
         {
+            case "armory":return "@armory";
             case "door":
                 if(!Access(p,t.Id)||Carrying(p)||p.Tool>0)return "Нет допуска, каюта занята или руки заняты";
                 Enter(p,t.Id);return Station.Rooms[t.Id];
@@ -89,6 +117,18 @@ public sealed partial class Rules
         if(!Online.TryGetValue(p.Account,out var who)||who!=p||value==null||value.Length>80)return "";
         if(verb=="register")return Register(p,value.Trim(),a);
         if(p.Id==0)return "Сначала зарегистрируйтесь";
+        if(verb is "rig" or "primary" or "drill" or "defend" or "extract")return Arm(p,verb,a);
+        if(p.Body!=null)
+        {
+            switch(verb)
+            {
+                case "reload": Battle.Reload(p);break;
+                case "slot": p.Body.Switch(a,p.Record,Battle.Clock);break;
+                case "pulse": Battle.Ion(p);break;
+                default: return "Сначала вернитесь с палубы";
+            }
+            return "";
+        }
         p.Active=Now+60;
         switch(verb)
         {

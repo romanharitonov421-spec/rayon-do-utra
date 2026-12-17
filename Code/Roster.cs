@@ -53,12 +53,17 @@ public sealed class Soldier
     public int Badge { get; set; }
     public int Light { get; set; }
     public bool Bunk { get; set; }
+    // Defaults preserve the 0.8 archive schema and old Steam profiles.
+    public int Primary { get; set; }
+    public int Rig { get; set; }
+    public int Defenses { get; set; }
+    public string LastDefense { get; set; } = "";
     public int Rank() => Math.Min(Grade, Rules.Requirements.Count(n=>Flights>=n));
     public int Xp() => Jobs*25+((Routes&1)+(Routes>>1))*50;
     public int Salary() => Rules.Wages[Rank()]+Rules.Bonuses[Skill[Job]];
     public bool Review() => Rank() is >=4 and <7 && Flights>=Rules.Requirements[Rank()] && Flights>=Retry;
     public string Tag() => $"RG-{Id:0000}  {Name}";
-    public bool Valid() => Id>0 && Grade is >=4 and <=7 && Face is >=1 and <=4 && Job is >=0 and <=6 &&
+    public bool Valid() => Primary is >=0 and <=2 && Rig is >=0 and <=2 && Defenses>=0 && LastDefense!=null && Id>0 && Grade is >=4 and <=7 && Face is >=1 and <=4 && Job is >=0 and <=6 &&
         Routes is >=0 and <=3 && Flights>=0 && Jobs>=0 && Light is >=0 and <=2 && double.IsFinite(Seconds) && Seconds>=0 && Skill?.Length==7 && Practice?.Length==7 && Skill.All(n=>n is >=0 and <=3) && Balance>=0 &&
         Suit is >=0 and <=2 && Badge is 0 or 3 or 4 or 5 && Ledger!=null && Owned!=null && !string.IsNullOrWhiteSpace(Name);
     public void Post(int amount,string memo,long utc)
@@ -81,6 +86,7 @@ public sealed class Player
     public float Forward, Strafe, Yaw;
     public P Pos=new(420,170);
     public Quiz Test;
+    public Fighter Body;
     public int Id => Record?.Id??0;
     public int Job => Record?.Job??0;
     public string Tag => Record?.Tag()??"Новобранец";
@@ -144,7 +150,7 @@ public sealed partial class Rules
     }
     public void Leave(Player p)
     {
-        LeaveUnit(p); Drop(p); Online.Remove(p.Account);
+        ReturnToStation(p); LeaveUnit(p); Drop(p); Online.Remove(p.Account);
         if (!Crew.Any()) { Duty=null; Flight=null; Field=null; NextJob=0; }
         Dirty=true;
     }

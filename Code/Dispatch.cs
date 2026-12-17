@@ -90,7 +90,7 @@ public sealed partial class Rules
     void StartJob()
     {
         var (key,line)=ChooseDuty();
-        int count=Math.Min(5,Crew.Count()+2);
+        int count=Math.Min(5,OnBase.Count()+2);
         var d=new Operation{Key=key,Line=line,Side=Dice.Next(2)*2-1,Sites=new P[count],Done=new bool[count],Carrier=new int[count]};
         d.End=Now+(key switch{"repair"=>90,"supply" or "escort"=>150,"rescue"=>135,_=>120});
         for(int i=0;i<count;i++)d.Sites[i]=new(-820+1640*(i+1)/count,d.Side*(i%2==0?1100:680));

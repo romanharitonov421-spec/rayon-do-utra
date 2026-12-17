@@ -62,7 +62,7 @@ public sealed partial class Rules
         if(port.Key=="launch")
         {
             if(f!=null)return "Вылет уже идёт";
-            var solo=Crew.Count()==1;
+            var solo=OnBase.Count()==1;
             Flight=new(){End=Now+600, Solo=solo?p.Id:0,Loader=solo&&alt, NextAttack=Now+8,
                 Miro=alt?new(-610,85):new(510,-50)};
             Announce("Последний вылет · 10 минут");

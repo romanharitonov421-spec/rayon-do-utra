@@ -4,7 +4,7 @@ using Sandbox.UI;
 
 namespace Rayon;
 
-public sealed class Display : PanelComponent
+public sealed partial class Display : PanelComponent
 {
     internal Action<string,int,int,string> Send;
     internal string Toast="",Hint="",Status="",Events="",Guide="";
@@ -45,16 +45,18 @@ public sealed class Display : PanelComponent
             pad.Style.Set("position: absolute; left: 204px; top: 61px; width: 30px; height: 30px; border-radius: 15px; background-color: #57dbc4;");
             dot=radar.AddChild<Panel>();
             dot.Style.Set("position: absolute; width: 12px; height: 12px; border-radius: 6px; background-color: #ff944a;");
+            StartBattleHud();
             sheet=Panel.AddChild<Panel>();
             sheet.Style.Set("position: absolute; width: 660px; max-height: 72%; flex-direction: column; background-color: #0c1929fa; padding: 26px; overflow-y: scroll; pointer-events: all; border-radius: 12px; display: none;");
         }
-        status.Text="0.8.1    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
+        status.Text="0.9    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
         radar.Style.Set(Ship==null?"display: none;":"display: flex;");
         if(Ship is P ship)
         {
             int x=(int)(144+ship.X*.215f),y=(int)(109-(ship.Y-2020)*.215f);
             dot.Style.Set($"left: {x}px; top: {y}px;");
         }
+        PaintBattleHud();
         if(Menu==shown)return;
         shown=Menu;
         sheet.DeleteChildren(true);

@@ -12,13 +12,13 @@ namespace Rayon;
 public sealed class GarrisonHost : Component, Component.INetworkListener
 {
     // Fixed markers only. Never emit account IDs, player input or save data.
-    internal static void TraceStage(string stage)=>Log.Info("[RDU081] "+stage);
+    internal static void TraceStage(string stage)=>Log.Info("[RDU090] "+stage);
     sealed class Session
     {
         public Player User;
         public Terminal Menu;
         public double Window;
-        public int Commands,Inputs;
+        public int Commands,Inputs,LastMotion;
         public bool Allow(double now,bool input)
         {
             if(now>=Window){Window=now+1;Commands=Inputs=0;}
@@ -29,7 +29,9 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     Rules game;
     Client client;
     bool firstSave;
+    Phase? logged;
     long sequence;
+    int motion;
     double updateAt,saveAt,heartbeat;
     static long Utc()=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     static readonly string[] Slots=["rayon-a.json","rayon-b.json"];
@@ -139,17 +141,38 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         bool wasFlying=game.Flight!=null;
         game.Tick(Time.Delta,Utc());
         if(wasFlying && game.Flight==null)TraceStage("flight.ended");
+        if(game.Battle?.Stage!=logged)
+        {
+            logged=game.Battle?.Stage;
+            TraceStage("combat."+(logged?.ToString()??"exit").ToLowerInvariant());
+        }
         foreach(var pair in clients)
             if(pair.Value.User.Notice.Length>0)Reply(pair.Key,pair.Value);
         if(game.Now>=updateAt&&clients.Count>0)
         {
-            updateAt=game.Now+.075;
-            var frame=Frame.Capture(game,++sequence);
-            client?.Receive(frame);
+            updateAt=game.Now+(game.Battle==null?.075:.055);
+            sequence++;
+            SendFrame(false);
+            if(game.Battle!=null)SendFrame(true);
             if(sequence==1)TraceStage("frame.first");
-            if(clients.Count>(client==null?0:1))Publish(LZ4.CompressFrame(Encoding.UTF8.GetBytes(Json.Serialize(frame))));
         }
         if((game.Dirty||game.Now>=saveAt)&&game.Crew.Any())Save();
+    }
+    // A spectator at the dock does not receive enemy positions, effects or projectiles.
+    void SendFrame(bool deck)
+    {
+        bool local=false,remote=false;
+        foreach(var pair in clients)
+        {
+            if((pair.Value.User.Body!=null)!=deck)continue;
+            if(pair.Key==Connection.Local)local=true;else remote=true;
+        }
+        if(!local && !remote)return;
+        var frame=Frame.Capture(game,sequence,deck);
+        if(local)client?.Receive(frame);
+        if(!remote)return;
+        using(Rpc.FilterInclude(c=>clients.TryGetValue(c,out var s) && (s.User.Body!=null)==deck))
+            Publish(LZ4.CompressFrame(Encoding.UTF8.GetBytes(Json.Serialize(frame))));
     }
     protected override void OnDestroy(){Save();client?.Dispose();}
     void Reply(Connection c,Session session)
@@ -183,12 +206,19 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         var p=s.User;
         switch(op)
         {
-            case "unit":case "profile":case "tasks":case "supply":s.Menu.Show(op);break;
+            case "unit":case "profile":case "tasks":case "supply":case "armory":
+                Rules.StopInput(p);
+                s.Menu.Show(op);break;
+            case "slot":case "reload":case "pulse":
+                if(s.Menu.Page==null && p.Body!=null)game.Act(p,op,token);
+                return;
             case "close":if(p.Id!=0)s.Menu.Close();break;
             case "click":
+                bool deployed=p.Body!=null;
                 bool registered=p.Id!=0;
                 int job=p.Job;
                 s.Menu.Click(token,index,value);
+                if(deployed!=(p.Body!=null))TraceStage(p.Body==null?"deck.exit":"deck.enter");
                 if(!registered && p.Id!=0)TraceStage("player.registered");
                 if(job!=p.Job)TraceStage("job.changed");
                 break;
@@ -206,16 +236,19 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         }
         Reply(c,s);
     }
-    internal void Move(float f,float r,float yaw,bool sprint,bool use)
+    internal void Move(float f,float r,float yaw,bool sprint,bool use,float pitch,int buttons)
     {
-        if(Networking.IsHost)Drive(Connection.Local,f,r,yaw,sprint,use);
-        else Motion(f,r,yaw,sprint,use);
+        motion++;
+        if(Networking.IsHost)Drive(Connection.Local,motion,f,r,yaw,sprint,use,pitch,buttons);
+        else Motion(motion,f,r,yaw,sprint,use,pitch,buttons);
     }
     [Rpc.Host(NetFlags.Unreliable)]
-    void Motion(float f,float r,float yaw,bool sprint,bool use)=>Drive(Rpc.Caller,f,r,yaw,sprint,use);
-    void Drive(Connection c,float f,float r,float yaw,bool sprint,bool use)
+    void Motion(int serial,float f,float r,float yaw,bool sprint,bool use,float pitch,int buttons)=>Drive(Rpc.Caller,serial,f,r,yaw,sprint,use,pitch,buttons);
+    void Drive(Connection c,int serial,float f,float r,float yaw,bool sprint,bool use,float pitch,int buttons)
     {
-        if(clients.TryGetValue(c,out var s)&&s.User.Id>0&&s.Menu.Page==null&&s.Allow(Time.Now,true))
-            game.InputState(s.User,f,r,yaw,sprint,use);
+        if(!clients.TryGetValue(c,out var s)||serial<=s.LastMotion||!s.Allow(Time.Now,true))return;
+        s.LastMotion=serial;
+        if(s.User.Id>0 && s.Menu.Page==null)
+            game.InputState(s.User,f,r,yaw,sprint,use,pitch,(Controls)buttons);
     }
 }

@@ -20,7 +20,7 @@ public sealed record Part(P At,float Z,float W,float D,float H,string Color,bool
 public sealed record Port(string Key,P At,string Name,int Id=0,string Shape="console");
 public static class Station
 {
-    public static readonly string[] Rooms=["Галерея","Ангар","Академия","Медблок","Инженерный отсек","Склад","Командный центр","Казармы","Полигон","Каюта 01","Каюта 02","Каюта 03","Каюта 04"];
+    public static readonly string[] Rooms=["Галерея","Ангар","Академия","Медблок","Инженерный отсек","Склад","Командный центр","Казармы","Полигон","Каюта 01","Каюта 02","Каюта 03","Каюта 04","Нулевой шлюз"];
     public static readonly string[] Functions=["","Транспорт · Shift к штабу","Профессии и экзамены","Подготовить медкомплект","Резервное питание","Выдача по заявке","Приоритет","Точка появления · Shift взводы","Калибровка"];
     public static readonly List<Part> Blocks=new();
     public static readonly List<Port> Ports=new();
@@ -126,6 +126,7 @@ public static class Station
         Box(0,1960,0.6f,1900,1180,0.4f,"334756");
         Box(320,2200,1,160,160,1,"42958A");
         Ports.AddRange(new Port[]{
+            new("armory",new(529,236),"Арсенал • B",0,"armory"),
             new("launch",new(540,154),"Последний вылет"),new("power",new(470,24),"Щиток · Shift подать питание"),
             new("radio",new(-490,105),"Радио Миро"),new("dock",new(620,0),"Док • сдача груза",0,"pad"),
             new("load",new(-480,-124),"Погрузка",0,"pad"),new("go",new(-450,-254),"Пуск платформы"),
@@ -166,6 +167,7 @@ public sealed partial class Rules
     }
     void Walk(Player p,float dt)
     {
+        if(p.Body!=null)return;
         if(p.Room!=0 && !Access(p,p.Room)) { Exit(p); p.Tell("Допуск отозван"); }
         if(p.Trip>0 && Now>=p.Trip)
         {
@@ -204,6 +206,7 @@ public sealed partial class Rules
                 if(alt)return "@unit";
                 s.Bunk=!s.Bunk;Dirty=true;return s.Bunk?"Появление в казарме":"Появление у дока";
             case 8:
+                if(alt)return "@armory";
                 if(p.Job==0||p.Test!=null||Now<p.RangeNext)return "Нужна профессия без активного теста и паузы";
                 if(p.Target==0||p.RangeUntil<=Now){p.Hits=0;p.RangeUntil=Now+25+5*Data.Lines[2];}
                 else if(p.Target!=pad+1)return "Нужен узел "+p.Target;
