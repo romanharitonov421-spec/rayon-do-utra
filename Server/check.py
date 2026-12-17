@@ -20,7 +20,8 @@ def check(project, server, flags):
                  if component["__type"] == "Rayon.GarrisonHost" and component.get("__enabled")]
         if len(hosts) != 1:
             failures.append("Нужен один активный компонент Rayon.GarrisonHost")
-    for module in ["Host", "Terminal", "Characters", "Clearance", "Medical", "Skiff", "Radio"]:
+    for module in ["Host", "Terminal", "Characters", "Clearance", "Medical", "Skiff", "Radio",
+                   "DressCode", "Decorations", "InsigniaArt", "UniformMenu"]:
         if not (project / "Code" / (module + ".cs")).is_file():
             failures.append("Нет исходника " + module)
     if flags is not None:
