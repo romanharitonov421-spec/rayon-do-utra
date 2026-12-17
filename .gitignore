@@ -23,3 +23,7 @@ bin.zip
 nextrp_*.json
 private*.json
 *.sql
+
+# Local grants for cosmetic finishes, including temporary updates.
+supporters.json
+.supporters-*
