@@ -12,7 +12,7 @@ namespace Rayon;
 public sealed class GarrisonHost : Component, Component.INetworkListener
 {
     // Fixed markers only. Never emit account IDs, player input or save data.
-    internal static void TraceStage(string stage)=>Log.Info("[RDU091] "+stage);
+    internal static void TraceStage(string stage)=>Log.Info("[RDU092] "+stage);
     sealed class Session
     {
         public Player User;
@@ -29,6 +29,8 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     Rules game;
     Client client;
     bool firstSave;
+    double supportAt;
+    string supportFile;
     Phase? logged;
     long sequence;
     int motion;
@@ -68,6 +70,36 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             var ids=Json.Deserialize<List<string>>(disk.ReadAllText("officers.json"));
             if(ids==null || ids.Any(i=>!ulong.TryParse(i,out var n)||n==0))throw new InvalidOperationException("Проверьте officers.json");
             game.Data.Officers=ids.Distinct().ToList();
+        }
+        ReadSupporters();
+    }
+    void ReadSupporters()
+    {
+        supportAt=Time.Now+15;
+        const string path="supporters.json";
+        var disk=FileSystem.Data;
+        bool valid;
+        try
+        {
+            string json=disk.FileExists(path)?disk.ReadAllText(path):"{}";
+            if(json==supportFile)return;
+            valid=game.LoadSupporters(Json.Deserialize<Dictionary<string,string[]>>(json));
+            supportFile=json;
+        }
+        catch(Exception)
+        {
+            // A broken or unreadable grants file must never leave revoked perks active.
+            game.LoadSupporters(null);
+            supportFile=null;
+            valid=false;
+        }
+        if(!valid)Log.Warning("[RDU092] supporters.invalid • Проверьте supporters.json");
+        foreach(var pair in clients)
+        {
+            var session=pair.Value;
+            if(session.Menu.Page?.Preview==null)continue;
+            session.Menu.RefreshUniform();
+            Reply(pair.Key,session);
         }
     }
     void Save()
@@ -133,6 +165,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         if(Scene.IsEditor)return;
         client?.Update();
         if(game==null||!Networking.IsHost)return;
+        if(Time.Now>=supportAt)ReadSupporters();
         if(Application.IsDedicatedServer && Time.Now>=heartbeat)
         {
             heartbeat=Time.Now+15;
@@ -147,7 +180,11 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             TraceStage("combat."+(logged?.ToString()??"exit").ToLowerInvariant());
         }
         foreach(var pair in clients)
-            if(pair.Value.User.Notice.Length>0)Reply(pair.Key,pair.Value);
+            if(pair.Value.User.Notice.Length>0)
+            {
+                pair.Value.Menu.RefreshUniform();
+                Reply(pair.Key,pair.Value);
+            }
         if(game.Now>=updateAt&&clients.Count>0)
         {
             updateAt=game.Now+(game.Battle==null?.075:.055);
@@ -226,10 +263,12 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
                 int job=p.Job;
                 var look=p.Record?.Look;
                 var mods=p.Record?.Attachments;
+                var decor=p.Record?.Decor;
                 s.Menu.Click(token,index,value);
                 if(deployed!=(p.Body!=null))TraceStage(p.Body==null?"deck.exit":"deck.enter");
                 if(!registered && p.Id!=0)TraceStage("player.registered");
                 if(job!=p.Job)TraceStage("job.changed");
+                if(registered && decor!=p.Record.Decor)TraceStage("decor.changed");
                 if(registered && look!=p.Record.Look)TraceStage("outfit.changed");
                 if(registered && mods!=p.Record.Attachments)TraceStage("weapon.modified");
                 break;

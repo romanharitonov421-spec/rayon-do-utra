@@ -6,22 +6,31 @@ namespace Rayon;
 [Flags]
 public enum Patch { None=0, HEV=1, MED=2, ARF=4, ARC=8, RC=16, JET=32, CMD=64, All=127 }
 
-public sealed record Formation(string Key,string Name,Patch Allowed)
+public sealed record Formation(string Key,string Name,Patch Allowed,string Color)
 {
     public static readonly Formation[] Catalog=[
-        new("cadet","Академия",Patch.None),
-        new("1st","1-й дивизион «Воргла»",Patch.All),
-        new("17st","17-й специальный взвод",Patch.RC|Patch.CMD),
-        new("medic_test","Учебный медблок",Patch.None),
-        new("shadow","Тень",Patch.MED|Patch.CMD),
-        new("VK","Штаб",Patch.None)
+        new("cadet","Академия",Patch.None,"#FF973D"),
+        new("1st","1-й дивизион «Воргла»",Patch.All,"#F55661"),
+        new("17st","17-й специальный взвод",Patch.RC|Patch.CMD,"#58B0FF"),
+        new("medic_test","Учебный медблок",Patch.None,"#40E9BC"),
+        new("shadow","Тень",Patch.MED|Patch.CMD,"#B28AFF"),
+        new("VK","Штаб",Patch.None,"#F0CD68")
     ];
     public static readonly string[] Functions=[
         "HEV   /   +20 брони","MED   /   Полевая медицина","ARF   /   Сканер",
         "ARC   /   ЭМИ за 15 с","RC   /   +1 батарея","JET   /   Рывок",
         "CMD   /   Координация рейса"
     ];
-    public static Formation Get(string key)=>Array.Find(Catalog,f=>f.Key==key);
+    public static int Index(string key)
+    {
+        for(int i=0;i<Catalog.Length;i++)if(Catalog[i].Key==key)return i;
+        return -1;
+    }
+    public static Formation Get(string key)
+    {
+        int i=Index(key);
+        return i<0?null:Catalog[i];
+    }
 }
 
 public sealed partial class Soldier

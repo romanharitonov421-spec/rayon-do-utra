@@ -363,7 +363,8 @@ public sealed partial class Rules
                 bool paid=won&&victors.ContainsKey(p.Id);
                 p.Record.LastDefense=$"{battle.Status} • {f.Kills} целей • урон {f.Damage} • спасено {f.Revives}"+(paid?" • +40 кр. / +25 XP":" • без зачёта");
                 if(paid)p.Record.Defenses++;
-                p.Tell(p.Record.LastDefense);
+                string award=paid?p.Record.Defenses switch {1=>Decorations.Unlocked(2),10=>Decorations.Unlocked(5),_=>""}:"";
+                p.Tell(p.Record.LastDefense+award);
             }
             RaidAt=Now+(won?45:20);
             Announce(battle.Status+" • уничтожено "+kills);

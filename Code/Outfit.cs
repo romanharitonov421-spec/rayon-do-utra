@@ -2,7 +2,8 @@ using System;
 
 namespace Rayon;
 
-public sealed record Uniform(Outfit Look,int Face,int Suit,int Badge,int Rig,int Stripe=-1,int Mark=0);
+public sealed record Uniform(Outfit Look,int Face,int Suit,int Badge,int Rig,int Stripe=-1,int Mark=0,
+    int Rank=0,int Job=0,int Division=0,Decorations Decor=default);
 
 public readonly record struct Outfit(int Model,int Helmet,int Shoulder,int Pack,int Paint)
 {
@@ -34,10 +35,20 @@ public sealed partial class Rules
     {
         if(!Editable(p)||p.Body?.Mounted==true)return "Сначала выйдите из машины и завершите бой";
         var s=p.Record;
+        var code=Data.Order(s.Formation).Code;
+        if(op=="decor")
+        {
+            string reason=DecorationLock(s,slot,value,code);
+            if(reason.Length>0)return reason;
+            s.Decor=s.Decor.Change(slot,value);
+            Dirty=true;
+            return Decorations.Titles[slot]+" • "+Decorations.Parts[slot][value];
+        }
         if(op=="look")
         {
             if(slot<0||slot>=Outfit.Groups.Length||value<0||value>=Outfit.Parts[slot].Length)
                 return "Проверьте деталь";
+            if(code.Pins(slot))return "По уставу • "+code.Choice(slot);
             s.Look=s.Look.Change(slot,value);
             Dirty=true;
             return Outfit.Groups[slot]+" • "+Outfit.Parts[slot][value];

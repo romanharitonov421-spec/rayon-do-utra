@@ -61,6 +61,7 @@ internal sealed partial class Client
         {
             if(nativeCount==nativeCrew.Count)nativeCrew.Add(Node().Components.Create<ModelRenderer>());
             Dress(nativeCrew[nativeCount++],q.Garb.Look,foot,q.Yaw);
+            uniforms.AddInsignia(q.Garb,foot,q.Yaw,detailed:distance<380);
             return;
         }
         uniforms.AddUniform(q.Garb,foot,q.Yaw,crouch,detailed:distance<380);
@@ -83,7 +84,11 @@ internal sealed partial class Client
         var look=kit.Look;
         var pivot=Plinth+new Point3(0,0,1);
         nativePreview.Enabled=uniformsByModel[look.Model]!=null;
-        if(nativePreview.Enabled)Dress(nativePreview,look,pivot,180+menu.Angle);
+        if(nativePreview.Enabled)
+        {
+            Dress(nativePreview,look,pivot,180+menu.Angle);
+            fitting.AddInsignia(kit,pivot,180+menu.Angle);
+        }
         else fitting.AddUniform(kit,pivot,180+menu.Angle);
         fitting.AddPlinth(Plinth);
         previewMeshes.Paint(fitting.Parts);

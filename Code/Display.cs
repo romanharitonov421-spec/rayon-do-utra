@@ -52,7 +52,7 @@ public sealed partial class Display : PanelComponent
         bool preview=Menu?.Preview!=null;
         string mode=preview?"display: none;":"display: flex;";
         cross.Style.Set(mode);status.Style.Set(mode);events.Style.Set(mode);guide.Style.Set(mode);hint.Style.Set(mode);
-        status.Text="0.9.1    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
+        status.Text="0.9.2    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
         radar.Style.Set(Ship==null?"display: none;":"display: flex;");
         if(Ship is P ship)
         {

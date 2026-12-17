@@ -121,7 +121,7 @@ public sealed partial class Rules
         if(verb=="register")return Register(p,value.Trim(),a);
         if(p.Id==0)return "Сначала зарегистрируйтесь";
         if(verb is "channel" or "transmit" or "unslot" or "tune" or "removechannel")return Radio(p,verb,a,b,value);
-        if(verb is "look" or "mod")return Customize(p,verb,a,b);
+        if(verb is "look" or "mod" or "decor")return Customize(p,verb,a,b);
         if(verb is "rig" or "primary" or "drill" or "defend" or "extract")return Arm(p,verb,a);
         if(p.Body!=null)
         {

@@ -87,9 +87,10 @@ public sealed partial class Rules
             if(t.Answer!=b){p.Test=null;return "Верно · "+t.Choices[t.Answer];}
             if(t.Step<t.Count){Ask(p);return "Верно";}
             p.Test=null;
+            bool master=t.Exam && s.Skill[j]==2 && !Decorations.Earned(s,4);
             if(t.Exam) s.Skill[j]++; else Earn(p,j,1);
             Dirty=true;
-            return t.Exam?"Новая квалификация · "+Grades[s.Skill[j]]:"Практика завершена";
+            return t.Exam?"Новая квалификация · "+Grades[s.Skill[j]]+(master?Decorations.Unlocked(4):""):"Практика завершена";
         }
         if(verb=="job" && a is >=0 and <=6)
         {

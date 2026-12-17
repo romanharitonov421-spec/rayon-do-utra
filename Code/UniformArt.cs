@@ -14,7 +14,7 @@ public sealed partial class DeckArt
         string mesh=kit.Rig switch {1=>"#317689",2=>"#344665",_=>"#61738B"};
         string shell=o.Model==1?"#527586":o.Model==2?"#7787A0":coat;
         string optic=kit.Face switch {2=>Amber,3=>"#7EBCFF",4=>"#D1AAFF",_=>Teal};
-        float width=o.Model==2?23:o.Model==1?17:20;
+        float width=ChestWidth(o);
         float hip=crouch?14:32;
         var basePose=Pose.Facing(foot,yaw);
         pose=basePose;
@@ -111,18 +111,6 @@ public sealed partial class DeckArt
                 Box(-11,side*5,3.8f,5,5,1.85f,paint,true);
             }
         }
-        if(kit.Stripe>=0)
-        {
-            float y=width*.5f+3.1f;
-            float depth=o.Shoulder==0?5.5f:7.6f;
-            var emblem=Outfit.Colors[kit.Stripe];
-            Box(depth,y,15,1.3f,7,7,Black);
-            for(int i=0;i<=kit.Mark;i++)
-            {
-                float v=(i-kit.Mark*.5f)*2;
-                Ray(pose.At(depth+1,y+v*.45f,13),pose.At(depth+1,y+v,17),1.1f,emblem);
-            }
-        }
         if(o.Pack==1)
         {
             Box(-10,0,12,6,16,16,Plate);
@@ -167,6 +155,7 @@ public sealed partial class DeckArt
             }
             for(int i=0;i<3;i++)Box(11.3f,0,-3.3f-i*1.4f,.6f,3.7f,.6f,Rim);
         }
+        AddInsignia(kit,foot,yaw,crouch,detailed);
     }
 }
 

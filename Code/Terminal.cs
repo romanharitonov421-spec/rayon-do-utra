@@ -45,7 +45,7 @@ public sealed partial class Terminal
         if(s==null)key="register";
         else if(p.Test!=null)key="academy";
         else if(key=="register")key="profile";
-        else if(p.Body!=null && key is not ("kit" or "outfit" or "mods" or "radio" or "frequencies"))key="armory";
+        else if(p.Body!=null && key is not ("kit" or "outfit" or "decorations" or "tryon" or "myorder" or "mods" or "radio" or "frequencies"))key="armory";
         Section=key;
         Page=new(){Token=++serial,Title=p.Tag,Info=""};
         long revision=s?.LedgerVersion??0;
@@ -101,21 +101,13 @@ public sealed partial class Terminal
                 if(s.Primary==0)Go("Модули «Шквала»","mods");
                 Go("Модель и бодигруппы","outfit");
                 Go("К высадке","armory");break;
-            case "outfit":
-                Page.Title="Примерочная   /   Феникс";
-                Page.Preview=game.UniformFor(s);
-                Page.Angle=angle;
-                Line("Нажмите на строку для смены детали. Броня и скорость зависят от комплекта.");
-                if(Page.Preview.Stripe>=0)Line("Знак отряда • "+game.SquadOf(s.Id).Emblem());
-                for(int i=0;i<Outfit.Groups.Length;i++)
-                {
-                    var n=s.Look.Value(i);
-                    Act(Outfit.Groups[i]+"   /   "+Outfit.Parts[i][n]+"   ›","look",i,s.Look.Cycle(i,1));
-                }
-                Button("Повернуть на 90°",_=>{angle=(angle+90)%360;return "@outfit";});
-                Go("Арсенал","armory");
-                if(p.Body==null)Go("Личное дело","profile");
-                break;
+            case "outfit":Fitting();break;
+            case "decorations":Collection();break;
+            case "tryon":TryOn();break;
+            case "myorder":OwnOrder();break;
+            case "orders" when officer:Orders();break;
+            case "orderedit" when officer&&orderKey!=null:OrderEditor();break;
+            case "orderpreview" when officer&&orderKey!=null:OrderPreview();break;
             case "mods":
                 Page.Title="Шквал   /   Модули";
                 Line(Armory.Describe(0,s.Attachments));
@@ -147,6 +139,7 @@ public sealed partial class Terminal
                 Page.Title="Командование";
                 Go("Вайтлист профессий","roles");
                 Go("Регистрация отрядов","squads");
+                Go("Устав формы","orders");
                 Line($"Бюджет на сегодня   {300-game.UsedBonus(p)} кр.");
                 foreach(var q in game.Crew)
                 {
@@ -183,9 +176,9 @@ public sealed partial class Terminal
                 Go("Журнал изменений","rolelog");
                 Go("Командование","officer");break;
             case "rolelog" when officer:
-                Page.Title="Допуски   /   Журнал";
+                Page.Title="Командование   /   Журнал";
                 foreach(var row in data.Service.History)Line(row);
-                Go("К профессиям","roles");break;
+                Go("К профессиям","roles");Go("Устав формы","orders");break;
             case "role" when officer:
                 int role=selectedRole;
                 bool closed=data.Service.Closed.Contains(role);
@@ -232,6 +225,12 @@ public sealed partial class Terminal
                 Go("Гарнизонный магазин","shop");break;
             case "shop":
                 Page.Title=$"Гардероб   /   {s.Balance} кр.";
+                Go("Знаки службы, награды и поддержка","decorations");
+                if(data.Order(s.Formation).Code.Restricts(DressCode.Store))
+                {
+                    Line("Гардероб закрыт уставом. Все покупки сохранены.");
+                    Go("Модель и бодигруппы","outfit");Go("Банк","bank");break;
+                }
                 Line(Rules.Items[s.Suit]+"   •   "+Rules.Items[s.Badge]);
                 foreach(int i in Enumerable.Range(1,5))
                 {

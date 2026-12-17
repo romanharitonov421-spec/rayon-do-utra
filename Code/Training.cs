@@ -12,7 +12,7 @@ public sealed partial class Defense
         p.Record.Iskra|=lesson;
         if(p.Record.Iskra==7 && p.Record.Formation=="cadet")p.Record.Formation="1st";
         CourseChanged=true;
-        p.Tell(p.Record.Iskra==7?"Искра пройдена • открыт реестр отрядов":
+        p.Tell(p.Record.Iskra==7?"Искра пройдена • открыт реестр отрядов"+Decorations.Unlocked(1):
             "Искра • "+(lesson==1?"мишень поражена":lesson==2?"батарея заменена":"спарринг пройден"));
     }
     public string Spar(Player p)

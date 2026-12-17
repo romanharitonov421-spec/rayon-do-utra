@@ -54,12 +54,6 @@ public sealed class Squad
 public sealed partial class Rules
 {
     public Squad SquadOf(int id)=>Data.Squads.FirstOrDefault(x=>x.Members.Contains(id));
-    public Uniform UniformFor(Soldier s)
-    {
-        var gear=s.Uniform();
-        var team=SquadOf(s.Id);
-        return team?.Level>0?gear with {Stripe=team.Color,Mark=team.Mark}:gear;
-    }
     public Soldier ByNumber(int id)=>Data.AllSoldiers().FirstOrDefault(s=>s.Id==id);
 
     string Registry(Player p,string op,int id,int member,string text)

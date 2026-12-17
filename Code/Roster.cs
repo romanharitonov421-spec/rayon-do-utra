@@ -26,7 +26,7 @@ public sealed partial class Archive
     {
         if (Service?.Valid()==false || Next<1 || Next==int.MaxValue || Revision<0 || !double.IsFinite(ShiftTime) || ShiftTime<0 || Version!=8 || Lines?.Length!=3 || Stock?.Length!=2 || People==null || Log==null ||
             Officers==null || Issues==null || Lines.Any(n=>n is < -1 or >1) || Stock.Any(n=>n is <0 or >6)) return false;
-        return CharactersValid() && Squad.Valid(this);
+        return OrdersValid() && CharactersValid() && Squad.Valid(this);
     }
 }
 
@@ -71,7 +71,7 @@ public sealed partial class Soldier
     public bool Review() => Rank() is >=4 and <7 && Flights>=Rules.Requirements[Rank()] && Flights>=Retry;
     public string Tag() => $"{Number()}  {Name}";
     public bool Valid() => Batch is >=0 and <=9999 && Serial>=0 && PriorRank is >=0 and <=7 && PriorRank<=Grade &&
-        PriorXp>=0 && Spent is >=0 and <=300 && Origin!=null && Origin.Length<=80 && ServiceValid() && ServiceBook.ValidJobs(Grants) && Look.Valid() && (Attachments & ~Mods.All)==0 &&
+        PriorXp>=0 && Spent is >=0 and <=300 && Origin!=null && Origin.Length<=80 && ServiceValid() && ServiceBook.ValidJobs(Grants) && Look.Valid() && Decor.Valid() && (Attachments & ~Mods.All)==0 &&
         Iskra is >=0 and <=7 && Primary is >=0 and <=2 && Rig is >=0 and <=2 && Defenses>=0 && LastDefense!=null && Id>0 && Grade is >=4 and <=7 && Face is >=1 and <=4 && Job is >=0 and <=6 &&
         Routes is >=0 and <=3 && Flights>=0 && Jobs>=0 && Light is >=0 and <=2 && double.IsFinite(Seconds) && Seconds>=0 && Skill?.Length==7 && Practice?.Length==7 && Skill.All(n=>n is >=0 and <=3) && Balance>=0 &&
         Suit is >=0 and <=2 && Badge is 0 or 3 or 4 or 5 && Ledger!=null && Owned!=null && !string.IsNullOrWhiteSpace(Name);
@@ -236,6 +236,7 @@ public sealed partial class Rules
         if (revision!=s.LedgerVersion) return "Обновите выписку";
         if (action is "buy" or "wear")
         {
+            if(Data.Order(s.Formation).Code.Restricts(DressCode.Store))return "Устав ограничивает гардероб. Кредиты не списаны";
             if(id<1 || id>=Items.Length) return "Нет такого предмета";
             if(action=="buy")
             {
@@ -286,13 +287,14 @@ public sealed partial class Rules
             if(p==null) continue;
             var s=p.Record;
             s.Flights++;
+            bool both=route!=0 && s.Routes!=3 && (s.Routes|route)==3;
             if(route==0) s.Jobs++; else s.Routes|=route;
             s.Post(route==0?40:30,key,Utc);
             int job=pair.Value;
             if(job>0 && (key=="Рейс 17" || job switch {
                 1=>key is "escort" or "repair",2=>key=="rescue",3=>key is "relay" or "survey",
                 4=>key=="supply"||route==2,5=>route!=0,6=>count>=2,_=>false})) Earn(p,job,2);
-            p.Tell($"Зачёт • {Ranks[s.Rank()]} • +{(route==0?40:30)} кр.");
+            p.Tell($"Зачёт • {Ranks[s.Rank()]} • +{(route==0?40:30)} кр."+(both?Decorations.Unlocked(3):""));
         }
         Dirty=true;
     }

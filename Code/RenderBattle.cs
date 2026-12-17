@@ -8,7 +8,7 @@ namespace Rayon;
 internal sealed partial class Client
 {
     // One static deck per visit. Dynamic renderers are recycled across snapshots.
-    sealed class Batch
+    internal sealed class Batch
     {
         readonly GameObject parent;
         readonly List<ModelRenderer> meshes=new();
