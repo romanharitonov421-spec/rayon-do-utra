@@ -6,7 +6,42 @@ sealed class Desk
 {
     readonly Rules game;
     readonly Player recruit,instructor;
-    public bool Flags;
+    int page;
+    public bool Flags=>page==1;
+    public bool Orders=>page==2;
+    public DressCode Draft;
+    public bool DemoSupport;
+    public void NextTab()
+    {
+        page=(page+1)%3;
+        Selection=0;
+        Message=Flags?"P меняет профиль и снимает прежние флаги.":Orders?
+            "Черновик • Enter публикует устав во временном гарнизоне.":"Enter проверит доступ от лица бойца.";
+        Draft=game.Data.Order(recruit.Record.Formation).Code;
+    }
+    public void Promote()
+    {
+        var s=recruit.Record;
+        int rank=s.Rank();
+        if(rank==7){Message="Высшее звание достигнуто";return;}
+        s.Flights=Math.Max(s.Flights,Rules.Requirements[rank]);
+        if(rank>=4)game.Act(instructor,"promote",s.Id,s.Grade);
+        Message="Учебное повышение • "+Rules.Ranks[s.Rank()];
+    }
+    public void Support()
+    {
+        DemoSupport=!DemoSupport;
+        var entries=new Dictionary<string,string[]>();
+        if(DemoSupport)entries[recruit.Account]=Decorations.Skus.Skip(1).ToArray();
+        if(!game.LoadSupporters(entries))throw new InvalidOperationException("Ошибка учебной выдачи");
+        Message=DemoSupport?"Все три отделки выданы в тире. Платежей нет.":"Учебная поддержка снята.";
+    }
+    public void Publish()
+    {
+        string key=recruit.Record.Formation;
+        Message=game.PublishOrder(instructor,key,game.Data.Order(key).Revision,Draft);
+    }
+
     public int Selection=4;
     public string Message="Выберите строку и попробуйте сменить должность.";
     public Desk(Rules game,Player recruit)
@@ -23,7 +58,7 @@ sealed class Desk
     }
     public void Change(int step)
     {
-        int n=Flags?Formation.Functions.Length:Rules.Jobs.Length-1;
+        int n=Orders?DressCode.Rows:Flags?Formation.Functions.Length:Rules.Jobs.Length-1;
         Selection=(Selection+n+step)%n;
     }
     public void Issue()
@@ -55,9 +90,19 @@ sealed class Desk
     }
     public void Handle(Desktop d)
     {
-        if(d.Press(43)){Flags=!Flags;Selection=0;Message=Flags?"P меняет профиль и снимает прежние флаги.":"Enter проверит доступ от лица бойца.";}
+        if(d.Press(43))NextTab();
         if(d.Press(82))Change(-1);
         if(d.Press(81))Change(1);
+        if(Orders)
+        {
+            if(d.Press(79))Draft=Draft.Cycle(Selection);
+            if(d.Press(80))Draft=Draft.Cycle(Selection,-1);
+            if(d.Press(42))Draft=default;
+            if(d.Press(40))Publish();
+            if(d.Press(21))Promote();
+            if(d.Press(14))Support();
+            return;
+        }
         if(d.Press(44))Issue();
         if(Flags)
         {
@@ -73,6 +118,37 @@ sealed class Desk
 
 sealed partial class Overlay
 {
+    public void Editor(Desk desk,Rules game,Player p)
+    {
+        cairo_surface_mark_dirty(surface);
+        var s=p.Record;
+        var order=game.Data.Order(s.Formation);
+        var unit=Formation.Get(s.Formation);
+        Rect(0,0,500,576,Dark,.99);
+        Rect(30,26,34,4,Hex(unit.Color));
+        Text(30,54,"УЧЕБНЫЙ ШТАБ    /    "+unit.Name.ToUpperInvariant(),Hex(unit.Color),13,true);
+        Text(30,92,"Устав формы",Light,28,true);
+        Text(288,89,desk.Draft==order.Code?"Действует   /   "+order.Revision:"Черновик",desk.Draft==order.Code?Teal:Orange,15,true);
+        for(int i=0;i<DressCode.Rows;i++)
+        {
+            int y=109+i*27;
+            bool selected=i==desk.Selection;
+            bool changed=desk.Draft.Choice(i)!=order.Code.Choice(i);
+            Rect(30,y,443,25,selected?0x204461:0x12263a);
+            if(selected)Rect(30,y,4,25,Teal);
+            Text(44,y+18,DressCode.Label(i),selected?Light:Gray,13,selected);
+            Text(243,y+18,desk.Draft.Choice(i),changed?Orange:Light,13,true);
+            if(selected)Text(432,y+18,"‹  ›",Teal,15,true);
+        }
+        Text(30,458,desk.Message,Orange,12,true);
+        Text(30,491,"↑ ↓   Раздел      ← →   Правило      Enter   Опубликовать",Light,13);
+        Text(30,518,"Backspace   Сбросить черновик     Tab   Профессии",Gray,13);
+        Text(30,548,"R   Повысить      K   Демо доната      F1   В тир",Teal,14,true);
+        Rect(543,22,452,46,Dark,.9);
+        Text(557,42,Rules.Ranks[s.Rank()]+"    /    "+Rules.Jobs[s.Job],Light,14,true);
+        Text(557,59,"0.9.2    /    ЛОКАЛЬНЫЙ ТИР    /    ДОНАТ "+(desk.DemoSupport?"ВКЛ":"ВЫКЛ"),Gray,11,true);
+        cairo_surface_flush(surface);
+    }
     public void Personnel(Desk desk,Rules game,Player p)
     {
         cairo_surface_mark_dirty(surface);
@@ -81,7 +157,7 @@ sealed partial class Overlay
         Rect(0,0,1024,576,Dark);
         Rect(0,0,1024,4,Teal);
         Text(40,47,"88-Й КОРПУС    /    УЧЕБНЫЙ ШТАБ",Teal,13,true);
-        Text(782,47,"ЛОКАЛЬНЫЙ ТИР    /    0.9.1",Orange,12,true);
+        Text(782,47,"ЛОКАЛЬНЫЙ ТИР    /    0.9.2",Orange,12,true);
         Text(40,93,desk.Flags?"Флаги подразделения":"Вайтлист профессий",Light,30,true);
         Text(566,90,s.Tag()+"    /    "+Rules.Jobs[p.Job],Teal,16,true);
         Text(40,134,desk.Flags?unit.Name:"ПРОФЕССИЯ",Gray,14,true);
@@ -109,7 +185,7 @@ sealed partial class Overlay
         Text(40,467,desk.Message,Orange,15,true);
         Text(40,508,desk.Flags?"↑ ↓   Строка       Пробел   Выдать / снять       P   Перевести в следующий профиль":
             "↑ ↓   Строка      Пробел   Выдать / снять      R   Сменить правило      Enter   Выбрать профессию",Light,15);
-        Text(40,548,"Tab   /   "+(desk.Flags?"Профессии":"Флаги и профили")+"            F1   /   Вернуться в тир",Teal,14,true);
+        Text(40,548,"Tab   /   "+(desk.Flags?"Устав формы":"Флаги и профили")+"            F1   /   Вернуться в тир",Teal,14,true);
         cairo_surface_flush(surface);
     }
 }

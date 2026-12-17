@@ -14,7 +14,8 @@ var units=new DeckArt();
 var gun=new DeckArt();
 var timer=Stopwatch.StartNew();
 var game=new Rules(new Archive(),DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-var p=game.Join("local-test");
+// Synthetic local account for exercising the same entitlement validation as the server.
+var p=game.Join("76561197960265729");
 game.Act(p,"register",1,value:"Вега-7");
 // The offline pilot exists only in this throwaway save.
 var instructor=game.Join("local-instructor",true);
@@ -28,7 +29,7 @@ var b=game.Battle;
 float yaw=0,pitch=0,stride=0;
 double shotAt=-2,hitAt=-2,hurtAt=-2,msgAt=-3;
 bool help=!smoke&&!capture, fitting=false, mods=false;
-int group=1;
+var locker=new Fitting(game,p);
 float rotation=24;
 var mannequin=new DeckArt();
 var tactical=new Scanner();
@@ -68,23 +69,33 @@ void TrackTarget(bool fire,bool focused=false)
     game.InputState(p,0,0,yaw,false,false,pitch,
         (fire?Controls.Fire:Controls.None)|(focused?Controls.Focus:Controls.None));
 }
+void Preview(Uniform gear)
+{
+    view.Begin(Pose.Facing(new(-145,40,37)),62);
+    mannequin.Parts.Clear();
+    mannequin.AddPlinth(default);
+    mannequin.AddUniform(gear,new(0,0,1),180+rotation);
+    view.Draw(mannequin.Parts);
+}
 void Paint()
 {
     if(desk!=null)
     {
-        panel.Personnel(desk,game,p);
+        if(desk.Orders)
+        {
+            Preview(game.DressFor(p.Record,desk.Draft));
+            panel.Editor(desk,game,p);
+        }
+        else panel.Personnel(desk,game,p);
         display?.Present();
         frames++;
         return;
     }
     if(fitting)
     {
-        view.Begin(Pose.Facing(new(-145,40,37)),62);
-        mannequin.Parts.Clear();
-        mannequin.AddPlinth(default);
-        mannequin.AddUniform(p.Record.Uniform(),new(0,0,1),180+rotation);
-        view.Draw(mannequin.Parts);
-        panel.Fitting(p.Record,group);
+        var gear=locker.Preview();
+        Preview(gear);
+        panel.Fitting(game,p,locker,gear);
         display?.Present();
         frames++;
         return;
@@ -114,7 +125,7 @@ void Paint()
     units.BuildMachines(frame,null,1,p.Id,outside);
     if(outside&&!f.Mounted)
     {
-        units.AddUniform(p.Record.Uniform(),new(p.Pos,0),yaw,f.Crouch,MathF.Sin(stride));
+        units.AddUniform(game.UniformFor(p.Record),new(p.Pos,0),yaw,f.Crouch,MathF.Sin(stride));
         units.AddHeldWeapon(at,yaw,pitch,f.Weapon);
     }
     view.Draw(units.Parts);
@@ -147,7 +158,7 @@ if(capture)
     if(p.Job!=0)throw new Exception("Отзыв допуска в штабе");
     desk.Issue();desk.Select();
     if(p.Job!=5)throw new Exception("Выбор пилота");
-    desk.Flags=true;desk.Transfer();desk.Selection=1;desk.Issue();
+    desk.NextTab();desk.Transfer();desk.Selection=1;desk.Issue();
     Shot("flags");
     desk.Issue();
     BackToRange();
@@ -155,10 +166,10 @@ if(capture)
     for(int model=0;model<3;model++)
     {
         for(int i=0;i<5;i++)game.Act(p,"look",i,i==4?model*2:model);
-        group=model;
+        locker.Focus(model);
         Shot("kit"+model);
     }
-    rotation=155;group=3;Shot("pack");
+    rotation=155;locker.Focus(3);Shot("pack");
     fitting=false;
     for(int i=0;i<4;i++)game.Act(p,"mod",i,1);
     mods=true;Shot("mods");mods=false;
@@ -211,7 +222,48 @@ if(capture)
         }
     }
     Console.WriteLine($"Captured range. Final wave={b.Wave} boss={boss} {b.Stage}");
+    if(b.Stage!=Phase.Victory || p.Record.Defenses!=1)throw new Exception("Пропущена награда за оборону");
+    desk=new Desk(game,p);
+    desk.NextTab();desk.NextTab();
+    while(p.Record.Rank()<7)desk.Promote();
+    desk.Support();
+    game.Act(p,"job",2);
+    game.Act(p,"look",0,2);
+    game.Act(p,"look",2,1);
+    game.Act(p,"look",4,3);
+    rotation=3;
+    game.Act(p,"decor",0,4);
+    game.Act(p,"decor",2,2);
+    game.Act(p,"decor",3,2);
+    game.Act(p,"decor",4,1);
+    var saved=game.UniformFor(p.Record);
+    if(saved.Decor!=new Decorations(4,0,2,2,1))throw new Exception("Не надеты знаки службы");
+    desk.Selection=9;
+    desk.Draft=desk.Draft.Cycle(0).Cycle(1,-1).Cycle(4).Cycle(9);
+    Shot("orders");
+    desk.Publish();
+    if(game.UniformFor(p.Record).Decor.Finish!=0)throw new Exception("Устав не применился");
+    desk.Draft=default;desk.Publish();
+    if(game.UniformFor(p.Record)!=saved)throw new Exception("Личная форма потеряна");
+    BackToRange();
+    fitting=true;
+    locker.Switch();locker.Focus(3);
+    Shot("captain");
+    locker.Focus(4);locker.Cycle(1);locker.Equip();
+    Shot("aurora");
+    locker.Cycle(1);locker.Equip();
+    Shot("pulsar");
+    locker.Focus(3);locker.Cycle(-1);locker.Equip();
+    if(p.Record.Decor.Medal!=2)throw new Exception("Закрытая награда доступна");
+    Shot("trial");
+    Console.WriteLine("Captured the dress code, medals and all three supported finishes.");
     return;
+}
+if(!smoke&&args.Contains("--uniform"))
+{
+    help=false;
+    fitting=true;
+    locker.Switch();
 }
 if(smoke)game.Act(p,"defend");
 while(display.Poll())
@@ -231,7 +283,11 @@ while(display.Poll())
     }
     if(desk!=null)
     {
-        if(display.Focused)desk.Handle(display);
+        if(display.Focused)
+        {
+            desk.Handle(display);
+            if(desk.Orders)rotation=(rotation+display.MouseX*.29f)%360;
+        }
         Paint();
         Thread.Sleep(45);
         continue;
@@ -239,7 +295,11 @@ while(display.Poll())
     if(display.Press(11)&&!fitting&&!mods)help=!help;
     if(!smoke&&display.Focused&&!help&&b.Stage==Phase.Practice&&!p.Body.Mounted)
     {
-        if(display.Press(6)&&!mods)fitting=!fitting;
+        if(display.Press(6)&&!mods)
+        {
+            fitting=!fitting;
+            if(fitting)locker.Focus(locker.Row);
+        }
         if(display.Press(16)&&!fitting)
         {
             if(p.Record.Primary==0)mods=!mods;
@@ -247,10 +307,7 @@ while(display.Poll())
         }
         if(fitting)
         {
-            if(display.Press(82))group=(group+4)%5;
-            if(display.Press(81))group=(group+1)%5;
-            int dc=(display.Press(79)?1:0)-(display.Press(80)?1:0);
-            if(dc!=0)game.Act(p,"look",group,p.Record.Look.Cycle(group,dc));
+            locker.Control(display);
             rotation=(rotation+display.MouseX*.29f+dt*105*((display.Down(7)?1:0)-(display.Down(4)?1:0)))%360;
         }
         if(mods)

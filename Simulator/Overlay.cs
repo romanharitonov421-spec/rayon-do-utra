@@ -57,36 +57,6 @@ sealed partial class Overlay : IDisposable
         Rect(x,y,w,5,0x364963);
         Rect(x,y,w*Math.Clamp((double)value/max,0,1),5,color);
     }
-    public void Fitting(Soldier s,int group)
-    {
-        cairo_surface_mark_dirty(surface);
-        var o=s.Look;
-        int accent=Convert.ToInt32(Outfit.Colors[o.Paint].Substring(1),16);
-        Rect(0,0,490,576,Dark,.98);
-        Rect(36,36,36,4,accent);
-        Text(36,68,"88-Й КОРПУС    /    ФЕНИКС",accent,14,true);
-        Text(36,113,"Примерочная",Light,32,true);
-        Text(36,143,s.Tag()+"     /     "+Armory.Rigs[s.Rig].Name,Gray,14);
-        for(int i=0;i<5;i++)
-        {
-            int y=176+i*53;
-            Rect(36,y,416,46,group==i?0x244562:0x12263a);
-            if(group==i)Rect(36,y,4,46,accent);
-            Text(52,y+29,Outfit.Groups[i],Gray,15);
-            Text(210,y+29,Outfit.Parts[i][o.Value(i)],Light,16,true);
-            if(group==i)Text(410,y+29,"‹  ›",accent,19,true);
-        }
-        for(int i=0;i<5;i++)
-        {
-            int x=39+i*34;
-            if(i==o.Paint)Rect(x-3,448,30,17,Light);
-            Rect(x,451,24,11,Convert.ToInt32(Outfit.Colors[i].Substring(1),16));
-        }
-        Text(36,505,"↑ ↓   Раздел      ← →   Деталь      A / D   Поворот",Gray,14);
-        Text(36,540,"C    /    Вернуться в тир",accent,15,true);
-        Text(844,54,"МОДЕЛЬ   0"+(o.Model+1),Light,13,true);
-        cairo_surface_flush(surface);
-    }
     public void Paint(Player p,Defense b,CombatFrame frame,Scanner map,bool help,bool mods,string message,bool hit,bool hurt)
     {
         cairo_surface_mark_dirty(surface);
@@ -122,7 +92,7 @@ sealed partial class Overlay : IDisposable
         Bar(40,78,155,b.Core,b.Capacity,b.Core>125?Teal:Red);
         Text(205,85,$"{b.Core} / {b.Capacity}",Gray,12);
         Rect(781,20,221,56,Dark,.94);
-        Text(796,41,"ЛОКАЛЬНЫЙ ТИР   /   0.9.1",Orange,11,true);
+        Text(796,41,"ЛОКАЛЬНЫЙ ТИР   /   0.9.2",Orange,11,true);
         Text(796,62,$"Целей {f.Kills}   •   Урон {f.Damage}",Light,14,true);
         if(!help && !mods)
         {
