@@ -1,12 +1,48 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Sandbox;
+using static Sandbox.Internal.GlobalGameNamespace;
 
 namespace Rayon;
 
 internal sealed partial class Client
 {
     readonly DeckArt uniforms=new(),fitting=new();
+    readonly CloneWardrobe clones=new();
+    readonly CloneView clonePreview=new(),cloneSelf=new();
+    readonly List<CloneView> cloneCrew=new();
+    int cloneCount,previewRevision;
+    bool mounting;
+    string mountMessage="";
+
+    // Optional on a regular client. The server and users without GMod keep
+    // the same simulation, controls, fallback geometry and collision.
+    async Task SwitchClones()
+    {
+        if(mounting)return;
+        if(clones.Count>0)clones.Enabled=!clones.Enabled;
+        else
+        {
+            mounting=true;
+            hud.PreviewSource="Подключение Workshop…";
+            try
+            {
+                var mount=await Sandbox.Mounting.Directory.Mount("gmod");
+                if(!root.IsValid())return;
+                if(mount?.IsMounted==true)clones.Scan(mount);
+                mountMessage=clones.Count==0?"Нет моделей  /  см. VENATOR.md":"";
+            }
+            catch(Exception ex)
+            {
+                mountMessage="Не удалось подключить Workshop";
+                Log.Warning("[RDU092] clones.mount • "+ex.GetType().Name);
+            }
+            finally {mounting=false;}
+        }
+        if(root.IsValid())Fit(page);
+    }
+
     readonly List<ModelRenderer> nativeCrew=new();
     // Only named project assets can override the prototypes. No file paths come from a client.
     readonly Model[] uniformsByModel=new Model[3];
@@ -52,11 +88,24 @@ internal sealed partial class Client
         r.WorldPosition=Vec(foot)-r.WorldRotation*new Vector3(m.Bounds.Center.x,m.Bounds.Center.y,m.Bounds.Mins.z)*k;
         for(int i=0;i<Socket.Length;i++)r.SetBodyGroup(Socket[i],o.Value(i+1));
     }
+    string DisplayTag(Actor q)
+    {
+        if(!clones.Enabled||q.Garb.Rank<=0||q.Garb.Rank>=Rules.Ranks.Length)return q.Tag;
+        return Rules.Ranks[q.Garb.Rank]+" · "+q.Tag;
+    }
     void DrawUniform(Actor q,bool crouch)
     {
         float distance=camera.Distance(q.At);
         if(distance>1800)return;
         var foot=new Point3(q.At,0);
+        if(clones.Enabled)
+        {
+            if(cloneCount==cloneCrew.Count)cloneCrew.Add(new CloneView());
+            var clone=cloneCrew[cloneCount++];
+            bool moving=clone.Moved(q.Id,q.At);
+            string pose=crouch?"cidle_ar2":moving?"walk_all":fight==null?"idle_all_01":"idle_ar2";
+            if(clone.Draw(clones,root,q.Garb,Vec(foot),q.Yaw,pose))return;
+        }
         if(!crouch && uniformsByModel[q.Garb.Look.Model]!=null)
         {
             if(nativeCount==nativeCrew.Count)nativeCrew.Add(Node().Components.Create<ModelRenderer>());
@@ -69,10 +118,12 @@ internal sealed partial class Client
     void EndUniforms()
     {
         uniformMeshes.Paint(uniforms.Parts);
+        for(int i=cloneCount;i<cloneCrew.Count;i++)cloneCrew[i].Hide();
         for(int i=nativeCount;i<nativeCrew.Count;i++)nativeCrew[i].Enabled=false;
     }
     void Fit(Screen menu)
     {
+        previewRevision=clones.Revision;
         stage.Enabled=menu?.Preview!=null;
         if(!stage.Enabled)
         {
@@ -83,13 +134,15 @@ internal sealed partial class Client
         var kit=menu.Preview;
         var look=kit.Look;
         var pivot=Plinth+new Point3(0,0,1);
-        nativePreview.Enabled=uniformsByModel[look.Model]!=null;
+        bool mounted=clonePreview.Draw(clones,stage,kit,Vec(pivot),180+menu.Angle);
+        hud.PreviewSource=mounting?"Подключение Workshop…":clones.Count>0?clones.Describe(kit):mountMessage;
+        nativePreview.Enabled=!mounted&&uniformsByModel[look.Model]!=null;
         if(nativePreview.Enabled)
         {
             Dress(nativePreview,look,pivot,180+menu.Angle);
             fitting.AddInsignia(kit,pivot,180+menu.Angle);
         }
-        else fitting.AddUniform(kit,pivot,180+menu.Angle);
+        else if(!mounted)fitting.AddUniform(kit,pivot,180+menu.Angle);
         fitting.AddPlinth(Plinth);
         previewMeshes.Paint(fitting.Parts);
     }

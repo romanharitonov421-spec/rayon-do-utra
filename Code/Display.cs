@@ -7,10 +7,11 @@ namespace Rayon;
 public sealed partial class Display : PanelComponent
 {
     internal Action<string,int,int,string> Send;
-    internal string Toast="",Hint="",Status="",Events="",Guide="";
+    internal string Toast="",Hint="",Status="",Events="",Guide="",PreviewSource="";
+    internal bool HideCross;
     internal Screen Menu;
     Screen shown;
-    Label cross,status,events,guide,hint,toast;
+    Label cross,status,events,guide,hint,toast,previewSource;
     Panel sheet,radar,dot;
     internal P? Ship;
     const string Type="font-family: Roboto; font-size: 18px; color: #edf6ff; flex-shrink: 0;";
@@ -37,6 +38,7 @@ public sealed partial class Display : PanelComponent
             events=Text(Panel,"",tile+"top: 10%; left: 2%;");
             guide=Text(Panel,"",tile+"top: 3%; right: 2%; color: #ffd397;");
             hint=Text(Panel,"",tile+"bottom: 4%;");
+            previewSource=Text(Panel,"",tile+"right: 3%; bottom: 4%; color: #7ef3e4; font-weight: 700;");
             cross=Text(Panel,"+","font-size: 22px;");
             toast=Text(Panel,"","position: absolute; bottom: 12%; color: #ffcb8c; font-size: 22px; font-weight: 700;");
             radar=Panel.AddChild<Panel>();
@@ -51,7 +53,9 @@ public sealed partial class Display : PanelComponent
         }
         bool preview=Menu?.Preview!=null;
         string mode=preview?"display: none;":"display: flex;";
-        cross.Style.Set(mode);status.Style.Set(mode);events.Style.Set(mode);guide.Style.Set(mode);hint.Style.Set(mode);
+        previewSource.Style.Set(preview&&PreviewSource.Length>0?"display: flex;":"display: none;");
+        previewSource.Text=PreviewSource;
+        cross.Style.Set(HideCross?"display: none;":mode);status.Style.Set(mode);events.Style.Set(mode);guide.Style.Set(mode);hint.Style.Set(mode);
         status.Text="0.9.2    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
         radar.Style.Set(Ship==null?"display: none;":"display: flex;");
         if(Ship is P ship)

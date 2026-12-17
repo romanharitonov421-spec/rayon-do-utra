@@ -129,6 +129,7 @@ public sealed partial class Rules
         var team=code.Restricts(DressCode.Team)?null:SquadOf(s.Id);
         bool emblem=team?.Level>0;
         return new Uniform(code.Apply(s.Look),s.Face,store?s.Suit:0,store?s.Badge:0,s.Rig,
-            emblem?team.Color:-1,emblem?team.Mark:0,s.Rank(),s.Job,Formation.Index(s.Formation),decor);
+            emblem?team.Color:-1,emblem?team.Mark:0,s.Rank(),s.Job,Formation.Index(s.Formation),decor,
+            code.Fixed!=0||code.Restricts(0)||code.Restricts(1));
     }
 }

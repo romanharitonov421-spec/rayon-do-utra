@@ -93,6 +93,7 @@ internal sealed partial class Client
     }
     void ClearBattle()
     {
+        cloneSelf.Hide();
         if(deckRoot!=null)deckRoot.Destroy();
         deckRoot=null; machines=viewModel=null;
         previous=fight=null;
@@ -170,7 +171,7 @@ internal sealed partial class Client
                 Box(q.At+front*25,z+5,4,4,62,Aqua,q.Yaw);
             else
                 Box(q.At+front*19,z-9,38,5,6,Dark,q.Yaw);
-            if(Deck.Sight(new(me.At,62),new(q.At,z)))Label(q.At,z+27,q.Tag+"  "+ally.Health,Aqua);
+            if(Deck.Sight(new(me.At,62),new(q.At,z)))Label(q.At,z+27,DisplayTag(q)+"  "+ally.Health,Aqua);
         }
         if(frame.Craft.Driver==0)
             Label(frame.Craft.At,102,frame.Craft.Hull==0?"ПОДБИТ":"F   ВИХРЬ   "+frame.Craft.Hull,Orange);
@@ -253,9 +254,12 @@ internal sealed partial class Client
         art.BuildMachines(fight,previous,blend,id,outside);
         if(outside&&!driving)
         {
-            art.AddUniform(me.Garb,new(camera,0),yaw,suit.Crouch,moving?MathF.Sin(stride):0);
+            string pose=suit.Crouch?"cidle_ar2":moving?"run_all_01":"idle_ar2";
+            if(!cloneSelf.Draw(clones,root,me.Garb,new(camera.X,camera.Y,0),yaw,pose))
+                art.AddUniform(me.Garb,new(camera,0),yaw,suit.Crouch,moving?MathF.Sin(stride):0);
             art.AddHeldWeapon(eyes,yaw,pitch,suit.Weapon);
         }
+        else cloneSelf.Hide();
         machines.Paint(art.Parts);
         art.Parts.Clear();
         if(!outside&&driving)art.BuildCockpit(eyes,yaw,pitch,fight.Craft.Heat,recoil);

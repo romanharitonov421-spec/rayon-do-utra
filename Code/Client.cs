@@ -153,7 +153,7 @@ internal sealed partial class Client
         int room=me?.Room??0;
         modelCount=fixedCount;wordCount=0;
         uniforms.Parts.Clear();
-        nativeCount=0;
+        nativeCount=cloneCount=0;
         var deployed=f.Combat?.Team.FirstOrDefault(x=>x.Id==id);
         if(deployed!=null && me!=null)
         {
@@ -172,7 +172,7 @@ internal sealed partial class Client
         {
             if(q.Id==id||q.Room!=room)continue;
             DrawUniform(q,false);
-            if(at.Distance(q.At)<500)Label(q.At,87,q.Tag+" · "+Rules.Jobs[q.Job],Aqua);
+            if(at.Distance(q.At)<500)Label(q.At,87,DisplayTag(q)+" · "+Rules.Jobs[q.Job],Aqua);
         }
         EndUniforms();
         if(room>=9)
@@ -211,6 +211,11 @@ internal sealed partial class Client
         if(Input.Keyboard.Pressed("f3"))host.Send("tasks");
         if(Input.Keyboard.Pressed("f4"))host.Send("supply");
         if(page!=null&&Input.Keyboard.Pressed("tab"))host.Send("close");
+        if(page?.Preview!=null)
+        {
+            if(Input.Keyboard.Pressed("c"))_=SwitchClones();
+            if(previewRevision!=clones.Revision)Fit(page);
+        }
         if(page==null && me!=null)
         {
             if(!Input.Keyboard.Down("mouse1"))lockFire=false;

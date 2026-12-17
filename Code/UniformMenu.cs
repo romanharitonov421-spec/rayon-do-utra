@@ -6,6 +6,7 @@ namespace Rayon;
 public sealed partial class Terminal
 {
     internal bool ReviewOnly {get;init;}
+    internal bool Studio {get;init;}
     int category,trial;
     string orderKey;
     DressOrder original;
@@ -19,13 +20,14 @@ public sealed partial class Terminal
         var s=p.Record;
         Page.Preview=game.UniformFor(s);
         Page.Angle=angle;
-        if(ReviewOnly)Line("Venator   •   F1 устав   F3 профессия   F4 часть\nR звание   K отделка   J награды   V площадка");
+        if(ReviewOnly)Line((Studio?"Студия":"Venator")+"   •   F1 устав   F3 профессия   F4 часть\nR звание   K отделка   J награды   Home сброс"+(Studio?"":"   V площадка"));
         Line($"{Rules.Ranks[s.Rank()]}   /   {Rules.Jobs[s.Job]}   /   {Formation.Get(s.Formation).Name}");
     }
     void Fitting()
     {
         Page.Title="Примерочная   /   Феникс";
         Mirror();
+        Line("C   /   Модели Workshop или форма «Феникса» с наградами");
         var order=game.Data.Order(p.Record.Formation);
         var look=Page.Preview.Look;
         if(order.Code!=default)Line($"Устав №{order.Revision} • личный комплект сохранён");

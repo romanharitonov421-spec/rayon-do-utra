@@ -12,7 +12,7 @@ public sealed class UniformReview
     public Terminal Menu {get;}
     public bool SampleFinishes {get;private set;}
     public Uniform Displayed=>Menu.Page?.Preview??rules.UniformFor(Recruit.Record);
-    public UniformReview(long utc)
+    public UniformReview(long utc,bool studio=false)
     {
         rules=new Rules(new Archive(),utc);
         trainer=rules.Join("review-instructor",true);
@@ -21,7 +21,21 @@ public sealed class UniformReview
         rules.Act(Recruit,"register",1,value:"Дозор-7");
         rules.Act(trainer,"grant",5,Recruit.Id);
         rules.Act(trainer,"grant",6,Recruit.Id);
-        Menu=new Terminal(rules,Recruit){ReviewOnly=true};
+        Menu=new Terminal(rules,Recruit){ReviewOnly=true,Studio=studio};
+    }
+    // A partial Workshop installation should open on a model the tester owns.
+    // Use normal role/transfer actions and never promote the cadet to find one.
+    public void StartWith(Func<Uniform,bool> installed)
+    {
+        var gear=Displayed;
+        for(int job=0;job<Rules.Jobs.Length;job++)
+            for(int division=0;division<Formation.Catalog.Length;division++)
+            {
+                if(!installed(gear with {Job=job,Division=division}))continue;
+                for(int i=0;i<division;i++)Transfer();
+                for(int i=0;i<job;i++)NextJob();
+                return;
+            }
     }
     public void NextJob()
     {

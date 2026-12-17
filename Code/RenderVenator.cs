@@ -11,6 +11,12 @@ namespace Rayon;
 // installed games. This scene does not create a lobby or open the live archive.
 public sealed class VenatorTest : Component
 {
+    [Property] public bool Studio {get;set;}
+    string Place=>Studio?"Примерочная":"Venator";
+    readonly CloneWardrobe clones=new();
+    readonly CloneView soldier=new();
+    int revision;
+    PointLight keyLight;
     const string Map=VenatorPack.Map;
     const string Props="mount://gmod/models/lordtrilobite/starwars/";
     readonly DeckArt model=new();
@@ -40,8 +46,9 @@ public sealed class VenatorTest : Component
         panel.Components.Create<ScreenPanel>();
         hud=panel.Components.Create<Display>();
         hud.Send=Handle;
-        hud.Status="Venator   /   Проверка Garry’s Mod";
-        hud.Hint="Ожидайте загрузки карты Workshop";
+        hud.HideCross=true;
+        hud.Status=Place+"   /   Проверка Garry’s Mod";
+        hud.Hint="Ожидайте подключения Workshop";
         // Start after the initial scene has finished loading. A second load
         // inside OnLoad would cancel the scene that owns this component.
         startAt=Time.Now+.25f;
@@ -49,7 +56,7 @@ public sealed class VenatorTest : Component
     void Fail(string stage,string reason)
     {
         GarrisonHost.TraceStage("venator."+stage);
-        hud.Status="Venator   /   Проверка остановлена";
+        hud.Status=Place+"   /   Проверка остановлена";
         hud.Hint=reason;
         hud.Events="См. VENATOR.md и журнал [RDU092]";
     }
@@ -61,6 +68,17 @@ public sealed class VenatorTest : Component
             var mount=await Sandbox.Mounting.Directory.Mount("gmod");
             if(!this.IsValid())return;
             if(mount?.IsMounted!=true){Fail("nomount","Проверьте установку Garry’s Mod в Steam и подключение gmod.");return;}
+            clones.Scan(mount);
+            if(Studio)
+            {
+                var sun=Node().Components.Create<DirectionalLight>();
+                sun.WorldRotation=new Angles(45,28,0).ToRotation();
+                sun.LightColor="#FFECD8";
+                sun.SkyColor="#93A7CB";
+                spots.Add((Vector3.Zero,180));
+                StartFitting("Студия");
+                return;
+            }
             if(mount.GetByPath(Map)==null){Fail("nomap","Нет карты rp_venator_extensive_v1_4. Проверьте набор 1257128301.");return;}
             // Other mounted sources contain models under the same prefix.
             // Check the pack's own model names instead of counting the whole directory.
@@ -79,15 +97,7 @@ public sealed class VenatorTest : Component
             // start entities, and only if collision confirms a clear view.
             if(spots.Count==0)FindView(new Vector3(-6496,-4416,-3646));
             if(spots.Count==0){Fail("nofloor","Карта загружена, но не найдена площадка с полом и свободным обзором.");return;}
-            parts=new Client.Batch(GameObject,Material.Load("materials/dev/primary_white.vmat"),
-                Material.Load("materials/dev/primary_white_emissive.vmat"));
-            review=new UniformReview(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            status=$"Venator   /   Модели Rogue One {found} из {VenatorPack.Models.Length}";
-            hud.Guide="F1   Устав     F2   Примерочная\nF3   Профессия     F4   Подразделение";
-            hud.Hint="V   Площадка     U   Поворот     R   Звание     K   Демо отделки     J   Награды";
-            review.Menu.Show("outfit");
-            Refresh();
-            GarrisonHost.TraceStage("venator.ready");
+            StartFitting($"Venator   /   Rogue One {found} из {VenatorPack.Models.Length}");
         }
         catch(OperationCanceledException)
         {
@@ -95,9 +105,33 @@ public sealed class VenatorTest : Component
         }
         catch(Exception ex)
         {
-            if(this.IsValid())Fail("error","Ошибка подключения карты. Проверьте зависимости в Steam.");
+            if(this.IsValid())Fail("error","Ошибка подключения Workshop. Проверьте зависимости в Steam.");
             Log.Warning("[RDU092] venator.exception • "+ex.GetType().Name);
         }
+    }
+
+    void StartFitting(string label)
+    {
+        parts=new Client.Batch(GameObject,Material.Load("materials/dev/primary_white.vmat"),
+            Material.Load("materials/dev/primary_white_emissive.vmat"));
+        keyLight=Node().Components.Create<PointLight>();
+        keyLight.LightColor="#FFE8D1";
+        keyLight.Radius=210;
+        keyLight.Shadows=false;
+        status=$"{label}   /   Модели бойцов {clones.Count} из {CloneKit.All.Length}";
+        hud.Guide="F1   Устав     F2   Примерочная\nF3   Профессия     F4   Подразделение";
+        hud.Hint=(Studio?"":"V   Площадка     ")+"U   Поворот     R   Звание     C   Модели     Home   Сброс";
+        ResetReview();
+        GarrisonHost.TraceStage(Studio?"clones.ready":"venator.ready");
+    }
+
+    void ResetReview()
+    {
+        review=new UniformReview(DateTimeOffset.UtcNow.ToUnixTimeSeconds(),Studio);
+        if(Studio && clones.Count>0)review.StartWith(clones.Has);
+        review.Menu.Show("outfit");
+        last=null;
+        Refresh();
     }
 
     void FindView(Vector3 spawn)
@@ -125,16 +159,21 @@ public sealed class VenatorTest : Component
         int rotation=(hud.Menu?.Preview!=null?hud.Menu.Angle:angle);
         eye.WorldPosition=floor+Vector3.Up*38+new Angles(0,heading,0).ToRotation().Forward*148;
         eye.WorldRotation=new Angles(0,heading+180+(hud.Menu?.Preview==null?0:16),0).ToRotation();
-        if(gear!=last||rotation!=angle)
+        keyLight.WorldPosition=Vector3.Lerp(floor,eye.WorldPosition,.55f)+Vector3.Up*60;
+        if(gear!=last||rotation!=angle||revision!=clones.Revision)
         {
+            revision=clones.Revision;
             angle=rotation;
             last=gear;
             model.Parts.Clear();
-            model.AddUniform(gear,new(floor.x,floor.y,floor.z),heading+angle);
+            if(!soldier.Draw(clones,GameObject,gear,floor,heading+angle))
+                model.AddUniform(gear,new(floor.x,floor.y,floor.z),heading+angle);
+            if(Studio)model.AddPlinth(new(0,0,-1));
             parts.Paint(model.Parts);
         }
         hud.Status=status;
-        hud.Events=$"Учебная форма   /   площадка {location+1} из {spots.Count}\n"+
+        hud.PreviewSource=clones.Describe(gear);
+        hud.Events=hud.PreviewSource+(Studio?"":$"   /   площадка {location+1} из {spots.Count}")+"\n"+
             Rules.Ranks[gear.Rank]+"   /   "+Rules.Jobs[gear.Job]+"   /   "+Formation.Catalog[gear.Division].Name;
         if(review.Recruit.Notice.Length>0)
         {
@@ -156,7 +195,13 @@ public sealed class VenatorTest : Component
         if(!started&&Time.Now>=startAt){started=true;_=BeginReview();}
         if(review==null)return;
         if(Time.Now>toastUntil)hud.Toast="";
-        if(Input.Keyboard.Pressed("tab"))review.Menu.Close();
+        if(Input.Keyboard.Pressed("home")){ResetReview();return;}
+        if(Input.Keyboard.Pressed("c"))
+        {
+            clones.Enabled=clones.Count>0&&!clones.Enabled;
+            last=null;
+        }
+        else if(Input.Keyboard.Pressed("tab"))review.Menu.Close();
         else if(Input.Keyboard.Pressed("f1"))review.Menu.Show("orders");
         else if(Input.Keyboard.Pressed("f2"))review.Menu.Show("outfit");
         else if(Input.Keyboard.Pressed("f3"))review.NextJob();
@@ -166,7 +211,7 @@ public sealed class VenatorTest : Component
         else if(Input.Keyboard.Pressed("j"))review.Unlock();
         else if(Input.Keyboard.Pressed("v")){location=(location+1)%spots.Count;last=null;}
         else if(Input.Keyboard.Pressed("u")&&hud.Menu==null){angle=(angle+45)%360;last=null;}
-        else return;
+        else if(revision==clones.Revision)return;
         Refresh();
     }
     protected override void OnDestroy()

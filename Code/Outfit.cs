@@ -1,9 +1,11 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Rayon;
 
 public sealed record Uniform(Outfit Look,int Face,int Suit,int Badge,int Rig,int Stripe=-1,int Mark=0,
-    int Rank=0,int Job=0,int Division=0,Decorations Decor=default);
+    int Rank=0,int Job=0,int Division=0,Decorations Decor=default,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool FixedKit=false);
 
 public readonly record struct Outfit(int Model,int Helmet,int Shoulder,int Pack,int Paint)
 {
