@@ -122,3 +122,5 @@ foreach(string key in Rules.Titles.Keys)
 }
 if(args.Length>0)Check(JsonSerializer.Deserialize<Archive>(File.ReadAllText(args[0])).Valid(),"импорт");
 Console.WriteLine($"OK • {count} проверок");
+
+CombatChecks.Run();

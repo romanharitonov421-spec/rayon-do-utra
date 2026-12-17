@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Join-Path ([IO.Path]::GetTempPath()) ("Rayon test "+[guid]::NewGuid())
 [void][IO.Directory]::CreateDirectory($root)
 try {
@@ -9,7 +9,9 @@ try {
     New-Session $root
     [IO.File]::AppendAllText($log,@'
 Error CS1234 C:\Users\ExampleUser\Rayon\Code\Host.cs(12,3) 76561199999999999 192.168.1.10:12345 test@example.org
-[RDU081] scene.started
+[RDU090] scene.started
+[RDU090] combat.assault
+[RDU090] combat.victory
 Exception token=leave_out
 '@)
     Export-Report
@@ -19,11 +21,11 @@ Exception token=leave_out
     if ($files.Count -ne 1) {throw 'archive contents'}
     $out=Get-Content -LiteralPath $files[0].FullName -Raw -Encoding UTF8
     if ($out -match 'old_session_only|ExampleUser|765611|192\.168|example.org|leave_out') {throw 'privacy'}
-    if ($out -notmatch 'scene.started' -or $out -notmatch 'Host.cs' -or $out -notmatch 'CS1234') {throw 'missing errors'}
+    if ($out -notmatch 'combat.victory' -or $out -notmatch 'combat.assault' -or $out -notmatch 'scene.started' -or $out -notmatch 'Host.cs' -or $out -notmatch 'CS1234') {throw 'missing errors'}
     New-Session $root
     $s=Get-Content -LiteralPath $stamp -Raw | ConvertFrom-Json
     if ((Read-SessionLog $s 'sbox-dev.log')) {throw 'stale data'}
-    [IO.File]::WriteAllText($log,'[RDU081] archive.loaded')
+    [IO.File]::WriteAllText($log,'[RDU090] archive.loaded')
     if (!( (Read-SessionLog $s 'sbox-dev.log') -match 'archive.loaded')) {throw 'log rotation'}
     New-Session ''
     Export-Report
