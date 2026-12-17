@@ -11,6 +11,8 @@ namespace Rayon;
 
 public sealed class GarrisonHost : Component, Component.INetworkListener
 {
+    // Fixed markers only. Never emit account IDs, player input or save data.
+    internal static void TraceStage(string stage)=>Log.Info("[RDU081] "+stage);
     sealed class Session
     {
         public Player User;
@@ -26,6 +28,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     readonly Dictionary<Connection,Session> clients=new();
     Rules game;
     Client client;
+    bool firstSave;
     long sequence;
     double updateAt,saveAt,heartbeat;
     static long Utc()=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -34,6 +37,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     protected override async Task OnLoad()
     {
         if(Scene.IsEditor)return;
+        TraceStage("scene.loading");
         if(!Networking.IsActive && Networking.IsHost)
         {
             await Task.DelayRealtimeSeconds(.1f);
@@ -55,6 +59,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             catch(Exception e){Log.Warning(e.Message);}
         }
         if(best==null && Slots.Any(disk.FileExists))throw new InvalidOperationException("Нет читаемой копии гарнизона. Запись остановлена.");
+        TraceStage(best==null?"archive.new":"archive.loaded");
         game=new Rules(best??new Archive(),Utc(),(int)(Utc()%int.MaxValue));
         if(disk.FileExists("officers.json"))
         {
@@ -75,6 +80,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             string path=Slots[next%2],json=Json.Serialize(a);
             FileSystem.Data.WriteAllText(path,json);
             if(FileSystem.Data.ReadAllText(path)!=json)throw new InvalidOperationException("Ошибка записи "+path);
+            if(!firstSave){TraceStage("archive.saved");firstSave=true;}
             game.Dirty=false;
         }
         catch(Exception ex){a.Revision--;game.Dirty=true;Log.Error(ex.Message);}
@@ -91,6 +97,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         var user=game.Join(id,c.IsHost);
         var session=new Session{User=user,Menu=new Terminal(game,user)};
         clients.Add(c,session);
+        TraceStage(user.Id==0?"menu.registration":"menu.returning");
         session.Menu.Show(user.Id==0?"register":"tasks");
         Reply(c,session);
     }
@@ -102,7 +109,12 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     protected override void OnStart()
     {
         if(Scene.IsEditor)return;
-        if(!Application.IsDedicatedServer)client=new Client(this);
+        TraceStage("scene.started");
+        if(!Application.IsDedicatedServer)
+        {
+            client=new Client(this);
+            TraceStage("client.created");
+        }
         if(Networking.IsHost)
         {
             StartHost();
@@ -124,7 +136,9 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             heartbeat=Time.Now+15;
             FileSystem.Data.WriteAllText("rayon-heartbeat.txt",Utc().ToString());
         }
+        bool wasFlying=game.Flight!=null;
         game.Tick(Time.Delta,Utc());
+        if(wasFlying && game.Flight==null)TraceStage("flight.ended");
         foreach(var pair in clients)
             if(pair.Value.User.Notice.Length>0)Reply(pair.Key,pair.Value);
         if(game.Now>=updateAt&&clients.Count>0)
@@ -132,6 +146,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             updateAt=game.Now+.075;
             var frame=Frame.Capture(game,++sequence);
             client?.Receive(frame);
+            if(sequence==1)TraceStage("frame.first");
             if(clients.Count>(client==null?0:1))Publish(LZ4.CompressFrame(Encoding.UTF8.GetBytes(Json.Serialize(frame))));
         }
         if((game.Dirty||game.Now>=saveAt)&&game.Crew.Any())Save();
@@ -170,11 +185,21 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         {
             case "unit":case "profile":case "tasks":case "supply":s.Menu.Show(op);break;
             case "close":if(p.Id!=0)s.Menu.Close();break;
-            case "click":s.Menu.Click(token,index,value);break;
+            case "click":
+                bool registered=p.Id!=0;
+                int job=p.Job;
+                s.Menu.Click(token,index,value);
+                if(!registered && p.Id!=0)TraceStage("player.registered");
+                if(job!=p.Job)TraceStage("job.changed");
+                break;
             case "use":case "drop":
                 if(s.Menu.Page!=null||game.Now<p.NextUse)return;
                 p.NextUse=game.Now+.15;
+                int room=p.Room;
+                bool flying=game.Flight!=null;
                 var msg=game.Act(p,op,token);
+                if(room!=p.Room)TraceStage(p.Room==0?"room.exited":"room.entered");
+                if(!flying && game.Flight!=null)TraceStage("flight.started");
                 if(msg.StartsWith('@'))s.Menu.Show(msg.Substring(1));else p.Tell(msg);
                 break;
             default:return;

@@ -30,6 +30,7 @@ public sealed class Display : PanelComponent
         if(Panel==null)return;
         if(status==null)
         {
+            GarrisonHost.TraceStage("hud.created");
             Panel.Style.Set("position: absolute; width: 100%; height: 100%; align-items: center; justify-content: center; pointer-events: none;");
             const string tile="position: absolute; padding: 12px 18px; background-color: #101c2beb; border-radius: 6px; white-space: pre;";
             status=Text(Panel,"",tile+"top: 3%; left: 2%; color: #7ef3e4; font-weight: 700;");
@@ -47,7 +48,7 @@ public sealed class Display : PanelComponent
             sheet=Panel.AddChild<Panel>();
             sheet.Style.Set("position: absolute; width: 660px; max-height: 72%; flex-direction: column; background-color: #0c1929fa; padding: 26px; overflow-y: scroll; pointer-events: all; border-radius: 12px; display: none;");
         }
-        status.Text="08    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
+        status.Text="0.8.1    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
         radar.Style.Set(Ship==null?"display: none;":"display: flex;");
         if(Ship is P ship)
         {
@@ -60,6 +61,7 @@ public sealed class Display : PanelComponent
         sheet.Style.Set(Menu==null?"display: none;":"display: flex;");
         if(Menu==null)return;
         var page=Menu;
+        if(shown.Token==1)GarrisonHost.TraceStage("menu.opened");
         Text(sheet,"РАЙОН ДО УТРА    /    СЛУЖБА  08","font-size: 14px; letter-spacing: 2px; color: #77ebe4;");
         Text(sheet,page.Title,"font-size: 28px; font-weight: 700; margin: 10px 0px;");
         Text(sheet,page.Info,"white-space: pre-wrap; color: #c2d2e6; margin-bottom: 12px;");
