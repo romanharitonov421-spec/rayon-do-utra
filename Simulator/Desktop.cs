@@ -43,7 +43,7 @@ sealed class Desktop : IDisposable
     public Desktop(Viewport view,IntPtr pixels)
     {
         if(SDL_Init(0x20)!=0)Fail();
-        window=SDL_CreateWindow("РАЙОН ДО УТРА    /    09     •     Локальный тир",0x2fff0000,0x2fff0000,1024,576,4);
+        window=SDL_CreateWindow("РАЙОН ДО УТРА    /    0.9.1     •     Феникс",0x2fff0000,0x2fff0000,1024,576,4);
         if(window==IntPtr.Zero)Fail();
         surface=SDL_CreateRGBSurfaceFrom(pixels,view.Width,view.Height,32,view.Width*4,0xff0000,0xff00,0xff,0);
         if(surface==IntPtr.Zero)Fail();

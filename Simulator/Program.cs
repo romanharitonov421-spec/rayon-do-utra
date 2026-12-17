@@ -16,11 +16,30 @@ var timer=Stopwatch.StartNew();
 var game=new Rules(new Archive(),DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 var p=game.Join("local-test");
 game.Act(p,"register",1,value:"Вега-7");
+// The offline pilot exists only in this throwaway save.
+var instructor=game.Join("local-instructor",true);
+game.Act(instructor,"register",1,value:"Тренер");
+game.Act(instructor,"grant",5,p.Id);
+game.Leave(instructor);
+game.Act(p,"job",5);
+p.Notice="";
 game.Act(p,"drill");
 var b=game.Battle;
 float yaw=0,pitch=0,stride=0;
 double shotAt=-2,hitAt=-2,hurtAt=-2,msgAt=-3;
-bool help=!smoke&&!capture;
+bool help=!smoke&&!capture, fitting=false, mods=false;
+int group=1;
+float rotation=24;
+var mannequin=new DeckArt();
+var tactical=new Scanner();
+bool external=false;
+Desk desk=null;
+void BackToRange()
+{
+    desk.Return();
+    desk=null;
+    NewRange();
+}
 int frames=0,seen=0;
 double before=timer.Elapsed.TotalSeconds;
 string toast="";
@@ -51,6 +70,25 @@ void TrackTarget(bool fire,bool focused=false)
 }
 void Paint()
 {
+    if(desk!=null)
+    {
+        panel.Personnel(desk,game,p);
+        display?.Present();
+        frames++;
+        return;
+    }
+    if(fitting)
+    {
+        view.Begin(Pose.Facing(new(-145,40,37)),62);
+        mannequin.Parts.Clear();
+        mannequin.AddPlinth(default);
+        mannequin.AddUniform(p.Record.Uniform(),new(0,0,1),180+rotation);
+        view.Draw(mannequin.Parts);
+        panel.Fitting(p.Record,group);
+        display?.Present();
+        frames++;
+        return;
+    }
     var frame=CombatFrame.Capture(b);
     var f=p.Body;
     foreach(var ev in b.Events)
@@ -65,21 +103,32 @@ void Paint()
     }
     if(p.Notice.Length!=0){toast=p.Notice;p.Notice="";msgAt=b.Clock;}
     var at=new Point3(p.Pos,f.Eye);
-    bool focus=f.Focus&&f.Weapon!=Armory.Blade;
-    view.Begin(Pose.Facing(at,yaw,pitch),!focus?85:f.Weapon==1?35:62);
+    bool focus=f.Focus&&(f.Mounted||f.Weapon!=Armory.Blade);
+    float fov=!focus?85:f.Mounted?62:Armory.AimFov(f.Weapon,f.Installed);
+    bool outside=external&&!focus&&f.Alive;
+    var eye=outside?Scanner.Shoulder(at,yaw,pitch,f.Mounted):Pose.Facing(at,yaw,pitch);
+    if(outside&&(eye.Origin-at).Length()<44){outside=false;eye=Pose.Facing(at,yaw,pitch);}
+    view.Begin(eye,fov);
+    tactical.Scan(frame,Array.Empty<Actor>(),p.Id,p.Pos,yaw);
     view.Draw(terrain.Parts);
-    units.BuildMachines(frame,null,1,p.Id);
+    units.BuildMachines(frame,null,1,p.Id,outside);
+    if(outside&&!f.Mounted)
+    {
+        units.AddUniform(p.Record.Uniform(),new(p.Pos,0),yaw,f.Crouch,MathF.Sin(stride));
+        units.AddHeldWeapon(at,yaw,pitch,f.Weapon);
+    }
     view.Draw(units.Parts);
-    if(f.Alive && !b.Finished && !(focus && f.Weapon==1))
+    if(!outside && f.Alive && !b.Finished && fov>40)
     {
         view.ClearDepth();
         float kick=Math.Max(0,1-7*(float)(b.Clock-shotAt));
         float load=f.ReloadUntil>b.Clock?(float)(f.ReloadUntil-b.Clock)/f.Gun.Reload:0;
-        gun.BuildGun(f.Weapon,p.Record.Rig,at,yaw,pitch,focus?1:0,kick,load,stride,
-            Math.Clamp((float)(b.Clock-shotAt)/.49f,0,1),f.Focus,f.LockedUntil>b.Clock);
+        if(f.Mounted)gun.BuildCockpit(at,yaw,pitch,(int)b.Craft.Heat,kick);
+        else gun.BuildGun(f.Weapon,p.Record.Rig,at,yaw,pitch,focus?1:0,kick,load,stride,
+            Math.Clamp((float)(b.Clock-shotAt)/.49f,0,1),f.Focus,f.LockedUntil>b.Clock,f.Installed);
         view.Draw(gun.Parts);
     }
-    panel.Paint(p,b,frame,help,b.Clock-msgAt<2?toast:"",b.Clock-hitAt<.2,b.Clock-hurtAt<.22);
+    panel.Paint(p,b,frame,tactical,help,mods,b.Clock-msgAt<2?toast:"",b.Clock-hitAt<.2,b.Clock-hurtAt<.22);
     display?.Present();
     frames++;
 }
@@ -92,6 +141,51 @@ if(capture)
         panel.Save(Path.Combine(args[1],name+".png"));
     }
     Shot("practice");
+    desk=new Desk(game,p);
+    Shot("office");
+    desk.Issue();desk.Select();
+    if(p.Job!=0)throw new Exception("Отзыв допуска в штабе");
+    desk.Issue();desk.Select();
+    if(p.Job!=5)throw new Exception("Выбор пилота");
+    desk.Flags=true;desk.Transfer();desk.Selection=1;desk.Issue();
+    Shot("flags");
+    desk.Issue();
+    BackToRange();
+    fitting=true;
+    for(int model=0;model<3;model++)
+    {
+        for(int i=0;i<5;i++)game.Act(p,"look",i,i==4?model*2:model);
+        group=model;
+        Shot("kit"+model);
+    }
+    rotation=155;group=3;Shot("pack");
+    fitting=false;
+    for(int i=0;i<4;i++)game.Act(p,"mod",i,1);
+    mods=true;Shot("mods");mods=false;
+    p.Tell(game.Act(p,"spar"));
+    for(int i=0;i<35;i++)game.Tick(1/30f,0);
+    var sentry=b.Enemies.First(e=>e.Trainee==p.Id);
+    var diff=sentry.Center-new Point3(p.Pos,p.Body.Eye);
+    yaw=MathF.Atan2(diff.Y,diff.X)*180/MathF.PI;
+    pitch=-MathF.Atan2(diff.Z,diff.Flat().Length())*180/MathF.PI;
+    Shot("sentry");
+    external=true;Shot("shoulder");external=false;
+    p.Pos=b.Craft.At-new P(139,91);
+    yaw=31;pitch=6;
+    Shot("vehicle");
+    p.Pos=Deck.Starts[0];
+    yaw=pitch=0;
+    p.Tell(game.Act(p,"board"));
+    if(!p.Body.Mounted)throw new Exception("Посадка не удалась");
+    game.InputState(p,1,0,0,false,false,-1,Controls.Fire);
+    game.Tick(1/30f,0);
+    Shot("cockpit");
+    external=true;Shot("driver");
+    external=false;
+    game.Act(p,"board");
+    for(int i=0;i<4;i++)game.Act(p,"mod",i,0);
+    for(int i=0;i<5;i++)game.Act(p,"look",i,0);
+    NewRange();
     game.Act(p,"defend");
     for(int i=0;i<300;i++)
     {
@@ -125,7 +219,47 @@ while(display.Poll())
     double now=timer.Elapsed.TotalSeconds;
     float dt=smoke?1/30f:(float)Math.Clamp(now-before,0,.1);
     before=now;
-    if(display.Press(11))help=!help;
+    if(!smoke&&display.Focused&&display.Press(58)&&!mods&&!fitting)
+    {
+        if(desk!=null)BackToRange();
+        else if(b.Stage==Phase.Practice&&!p.Body.Mounted)
+        {
+            help=false;
+            desk=new Desk(game,p);
+        }
+        else p.Tell("Штаб доступен пешком в тире");
+    }
+    if(desk!=null)
+    {
+        if(display.Focused)desk.Handle(display);
+        Paint();
+        Thread.Sleep(45);
+        continue;
+    }
+    if(display.Press(11)&&!fitting&&!mods)help=!help;
+    if(!smoke&&display.Focused&&!help&&b.Stage==Phase.Practice&&!p.Body.Mounted)
+    {
+        if(display.Press(6)&&!mods)fitting=!fitting;
+        if(display.Press(16)&&!fitting)
+        {
+            if(p.Record.Primary==0)mods=!mods;
+            else p.Tell("Сначала выберите «Шквал» на G");
+        }
+        if(fitting)
+        {
+            if(display.Press(82))group=(group+4)%5;
+            if(display.Press(81))group=(group+1)%5;
+            int dc=(display.Press(79)?1:0)-(display.Press(80)?1:0);
+            if(dc!=0)game.Act(p,"look",group,p.Record.Look.Cycle(group,dc));
+            rotation=(rotation+display.MouseX*.29f+dt*105*((display.Down(7)?1:0)-(display.Down(4)?1:0)))%360;
+        }
+        if(mods)
+        {
+            for(int i=0;i<4;i++)
+                if(display.Press(30+i))
+                    game.Act(p,"mod",i,((int)p.Record.Attachments&(1<<i))==0?1:0);
+        }
+    }
     if(smoke)
     {
         if(b.Finished || frames>6700)
@@ -137,7 +271,7 @@ while(display.Poll())
         }
         TrackTarget(true,true);
     }
-    else if(!display.Focused||help)
+    else if(!display.Focused||help||fitting||mods)
     {
         Rules.StopInput(p);
         Paint();
@@ -157,6 +291,12 @@ while(display.Poll())
                 else {game.Act(p,"defend");yaw=pitch=0;}
             }
         }
+        if(display.Press(27))tactical.Adjust(held(225));
+        if(display.Press(24))external=!external;
+        if(display.Press(44)&&p.Record.Has(Patch.JET))p.Tell(game.Act(p,"jet"));
+        if(display.Press(29))p.Tell(game.Act(p,"treat"));
+        if(display.Press(9))p.Tell(game.Act(p,"board"));
+        if(display.Press(17))p.Tell(game.Act(p,"spar"));
         if(display.Press(10))game.Act(p,"primary",(p.Record.Primary+1)%3);
         if(display.Press(25))game.Act(p,"rig",(p.Record.Rig+1)%3);
         for(int i=1;i<=3;i++)if(display.Press(i+29))game.Act(p,"slot",i);
