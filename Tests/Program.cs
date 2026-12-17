@@ -1,6 +1,8 @@
 using Rayon;
 using System.Text.Json;
 
+if(args.Length==1&&args[0]=="--loopback"){Loopback.Run();return;}
+
 const long utc=1800000000;
 int count=0;
 void Check(bool ok,string name)
@@ -60,7 +62,14 @@ foreach(int route in new[]{1,2})
 }
 for(int j=1;j<=6;j++)
 {
-    var g=New();var p=Add(g);g.Act(p,"job",j);
+    var g=New();var p=Add(g);
+    if(!g.CanChoose(p.Record,j))
+    {
+        var instructor=Add(g,"Инструктор",true);
+        g.Act(instructor,"grant",j,p.Id);
+        g.Leave(instructor);
+    }
+    g.Act(p,"job",j);
     for(int i=0;i<12;i++)
     {
         g.Act(p,"study");
@@ -124,3 +133,7 @@ if(args.Length>0)Check(JsonSerializer.Deserialize<Archive>(File.ReadAllText(args
 Console.WriteLine($"OK • {count} проверок");
 
 CombatChecks.Run();
+
+PhoenixChecks.Run();
+
+NextChecks.Run(args.Length>1?args[1]:null);
