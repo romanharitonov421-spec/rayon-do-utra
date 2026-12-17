@@ -137,3 +137,5 @@ CombatChecks.Run();
 PhoenixChecks.Run();
 
 NextChecks.Run(args.Length>1?args[1]:null);
+
+UniformChecks.Run();

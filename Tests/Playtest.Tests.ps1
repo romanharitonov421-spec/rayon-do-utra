@@ -13,12 +13,15 @@ try {
     $log=Join-Path $root 'sbox-dev.log'
     [IO.File]::WriteAllText($log,"Error old_session_only`n")
     New-Session $root
-    [IO.File]::AppendAllText($serverlog,"[RDU091] vehicle.enter`n[RDU091] training.droid`n")
+    [IO.File]::AppendAllText($serverlog,"[RDU092] vehicle.enter`n[RDU092] training.droid`n")
     [IO.File]::AppendAllText($log,@'
 Error CS1234 C:\Users\ExampleUser\Rayon\Code\Host.cs(12,3) 76561199999999999 192.168.1.10:12345 test@example.org
-[RDU091] scene.started
-[RDU091] combat.assault
-[RDU091] combat.victory
+[RDU092] scene.started
+[RDU092] venator.loaded
+[RDU092] venator.props
+[RDU092] venator.ready
+[RDU092] combat.assault
+[RDU092] combat.victory
 Exception token=leave_out
 '@)
     Export-Report
@@ -28,12 +31,13 @@ Exception token=leave_out
     if ($files.Count -ne 1) {throw 'archive contents'}
     $out=Get-Content -LiteralPath $files[0].FullName -Raw -Encoding UTF8
     if ($out -match 'old_session_only|ExampleUser|765611|192\.168|example.org|leave_out') {throw 'privacy'}
+    if ($out -notmatch 'venator.ready' -or $out -notmatch 'venator.props') {throw 'missing map stages'}
     if ($out -notmatch 'training.droid' -or $out -notmatch 'vehicle.enter') {throw 'missing server stages'}
     if ($out -notmatch 'combat.victory' -or $out -notmatch 'combat.assault' -or $out -notmatch 'scene.started' -or $out -notmatch 'Host.cs' -or $out -notmatch 'CS1234') {throw 'missing errors'}
     New-Session $root
     $s=Get-Content -LiteralPath $stamp -Raw | ConvertFrom-Json
     if ((Read-SessionLog $s 'sbox-dev.log')) {throw 'stale data'}
-    [IO.File]::WriteAllText($log,'[RDU091] archive.loaded')
+    [IO.File]::WriteAllText($log,'[RDU092] archive.loaded')
     if (!( (Read-SessionLog $s 'sbox-dev.log') -match 'archive.loaded')) {throw 'log rotation'}
     New-Session ''
     Export-Report

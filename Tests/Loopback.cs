@@ -30,11 +30,19 @@ internal static class Loopback
             remote=server.GetStream();
             inbound=new BinaryReader(remote);
             outgoing=new BinaryWriter(stream);
-            User=game.Join("loop-private-"+slot);
+            User=game.Join("loop-private-"+slot,slot==Defense.Limit+1);
             menu=new Terminal(game,User);
             menu.Show("register");
             Click("Профиль","Тест-"+slot);
             if(User.Id==0)throw new Exception("Регистрация");
+            menu.Show("profile");
+            Click("Модель и бодигруппы","");
+            Click("Шлем","");
+            Click("Знаки службы","");
+            Click("Подразделение","");
+            Click("Перевязь","");
+            Click("Надеть","");
+            menu.Close();
             if(slot<=Defense.Limit)
             {
                 menu.Show("profile");
@@ -42,6 +50,18 @@ internal static class Loopback
                 Click(slot==1?"Начать оборону":"Вступить в текущий бой","");
                 if(User.Body==null||menu.Page!=null)throw new Exception("Ошибка высадки");
             }
+        }
+        public void SetOrder(bool enabled)
+        {
+            menu.Show("profile");
+            Click("Командование","");
+            Click("Устав формы","");
+            Click("Академия","");
+            if(enabled){Click("Шлем","");Click("Отделка части","");}
+            else Click("Снять все ограничения","");
+            Click("Опубликовать","");
+            Click("Подтвердить","");
+            menu.Close();
         }
         void Click(string title,string text)
         {
@@ -97,6 +117,7 @@ internal static class Loopback
             long bytes=0;
             for(int i=0;i<2200 && game.Battle?.Finished==false;i++)
             {
+                if(i==100||i==280)links[Defense.Limit].SetOrder(i==100);
                 var deck=Frame.Capture(game,i,true);
                 var home=Frame.Capture(game,i);
                 var a=JsonSerializer.SerializeToUtf8Bytes(deck);
@@ -111,15 +132,19 @@ internal static class Loopback
                     var wire=link.Receive(deployed?a:b);
                     bytes+=wire.Length;
                     packets++;
-                    if(deployed)link.Input(game,JsonSerializer.Deserialize<Frame>(wire));
-                    else if(i==0 && JsonSerializer.Deserialize<Frame>(wire).Combat!=null)
-                        throw new Exception("На базу попали данные боя");
+                    if(!deployed && i is not (0 or 100 or 280))continue;
+                    var frame=JsonSerializer.Deserialize<Frame>(wire);
+                    int expected=i is >=100 and <280?0:1;
+                    if(frame.Crew.Any(q=>q.Garb.Look.Helmet!=expected || q.Garb.Decor.Trim!=expected))
+                        throw new Exception("На клиенте устарела форма");
+                    if(deployed)link.Input(game,frame);
+                    else if(frame.Combat!=null)throw new Exception("На базу попали данные боя");
                 }
                 for(int n=0;n<3;n++)game.Tick(1/30f,Utc+i/10);
             }
             if(game.Battle?.Stage!=Phase.Victory||game.Battle.Wave!=3||game.OnBase.Count()!=18||
-                game.OnBase.Any(p=>p.Record.Defenses!=0))throw new Exception("Сеанс прервался");
-            Console.WriteLine($"TCP loopback • peers {links.Count}, deck 6, base 18, frames {packets}, bytes {bytes}, peak deck JSON {large}, waves {game.Battle.Wave}, {game.Battle.Stage}");
+                game.Data.Order("cadet").Revision!=2 || game.OnBase.Any(p=>p.Record.Defenses!=0))throw new Exception("Сеанс прервался");
+            Console.WriteLine($"TCP loopback • peers {links.Count}, deck 6, base 18, frames {packets}, bytes {bytes}, peak deck JSON {large}, dress revisions 2, waves {game.Battle.Wave}, {game.Battle.Stage}");
         }
         finally
         {
