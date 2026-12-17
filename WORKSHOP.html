@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форма клона · Феникс · 0.9.2</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f2f4ef;--muted:#a3b6c6;--line:#354656;--amber:#ffd38b;--accent:#f55661}
+body{margin:0;background:#091119;color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{width:min(1060px,93%);margin:0 auto;padding:24px 0 42px}
+header,.pair,.sub,a,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line);padding-bottom:15px}
+.brand,small,h3,kbd,code,summary{font:600 13px/1.5 ui-monospace,Consolas,monospace}
+.brand,small,h3{letter-spacing:.11em;text-transform:uppercase}
+.brand,.focus{color:var(--amber)}
+small,h3,footer{color:var(--muted)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(34px,4.2vw,53px);letter-spacing:-.05em;line-height:1.04;font-weight:720}
+h2{font-size:21px;letter-spacing:-.02em}
+.sub{margin:26px 0 22px;align-items:end}
+.sub p{max-width:510px;color:#c6d3de}
+.grid{display:grid;grid-template-columns:36% 1fr;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+form,section{padding:24px;min-width:0}
+form{display:flex;flex-direction:column;gap:14px;background:#131f2a}
+label{display:block;color:#bbcbd7;font-size:14px}
+select{appearance:none;background:#0b141e url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1L6 6 11 1' fill='none' stroke='%23fae4be' stroke-width='2'/%3E%3C/svg%3E") right 14px center no-repeat;color:#fff;border:1px solid #435669;border-radius:6px;padding:10px 32px 10px 12px;width:100%;margin-top:5px;font:600 16px/1.35 system-ui}
+select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #82ead9;outline-offset:3px}
+section{position:relative;display:flex;flex-direction:column;justify-content:center;gap:15px;background:linear-gradient(112deg,#152532bb,#0c1925),repeating-linear-gradient(45deg,#162d39 0 1px,transparent 1px 14px);border-left:1px solid var(--line)}
+#name{font-size:clamp(22px,2.4vw,30px);margin-top:3px;letter-spacing:-.035em;line-height:1.2}
+#titlebar{display:flex;align-items:center;gap:19px}
+#badge{flex-shrink:0;color:var(--accent);height:85px;width:74px}
+#role{margin-top:5px;font-size:15px;color:#c2d3e2}
+code{font-weight:400;overflow-wrap:anywhere;color:#b1ccdb}
+#steps{display:flex;gap:9px;align-items:center;flex-wrap:wrap;font-size:14px;color:#c2d3e2}
+kbd{padding:3px 8px;background:#0a131c;border:1px solid #406074;border-radius:5px;color:var(--ink);white-space:nowrap}
+a{color:var(--ink);text-decoration:none}
+#open{padding:11px 15px;border-radius:6px;background:var(--amber);color:#152030;font-weight:720;align-self:start;gap:22px}
+#open:hover{background:#ffdfa8}
+.pair{margin:24px 0 10px;flex-wrap:wrap}
+.pair span{font-size:14px;color:var(--muted)}
+.packs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.packs a{border:1px solid var(--line);border-radius:8px;padding:13px 15px;background:#101b26}
+.packs a:hover{background:#1d3043}
+.packs a span{display:block;font-size:14px;color:#b1c3d3;margin-top:3px}
+.packs a b{font-size:19px;color:#b1c3d3}
+.packs a[aria-current=true]{border-color:var(--amber);background:#262523}
+.packs a[aria-current=true] b,.packs a[aria-current=true] strong{color:var(--amber)}
+details{margin-top:17px;border-top:1px solid var(--line);padding-top:13px}
+summary{font-size:16px;cursor:pointer;color:#95e3de}
+details p{margin:9px 0 12px;color:#c2d3e2}
+footer{align-items:flex-start;margin-top:18px;font-size:14px}
+footer p{max-width:810px}
+@media(max-width:760px){.grid,.packs{grid-template-columns:1fr}.sub{display:block}.sub p{margin-top:12px}section{border-left:0;border-top:1px solid var(--line)}section,form{padding:16px}header{flex-wrap:wrap;gap:4px}small,.brand,h3{font-size:11px}#titlebar{gap:13px}#badge{width:53px;height:66px}footer{display:block}footer p{margin-top:6px}.pair{gap:5px}#open{width:100%}}
+</style>
+<main>
+<header><div class="brand">Феникс &nbsp; / &nbsp; 88-й корпус</div><small>Проверка формы &nbsp; · &nbsp; 0.9.2</small></header>
+<div class="sub"><h1>Форма клона</h1><p>Выбери профиль бойца. В списке подсветится нужный набор Steam Workshop для Garry’s Mod.</p></div>
+<div class="grid">
+<form>
+<label>Подразделение<select id="division"></select></label>
+<label>Профессия<select id="job"></select></label>
+<label>Звание<select id="rank"></select></label>
+</form>
+<section aria-live="polite">
+<div id="titlebar">
+<svg id="badge" viewBox="0 0 84 96" aria-hidden="true"><path fill="#09121b" stroke="currentColor" stroke-width="2.4" d="M3 9 42 3 81 9V65L42 92 3 65Z"/>
+<path stroke="currentColor" opacity=".35" fill="none" d="M10 15 42 10 74 15V61L42 84 10 61Z"/>
+<path fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" id="mark"/>
+<text id="grade" x="42" y="65" fill="#eaf3f5" font-family="monospace" font-size="17" font-weight="bold" text-anchor="middle"/></svg>
+<div><h3 id="pack"></h3><div id="name"></div><p id="role"></p></div>
+</div>
+<code id="file"></code>
+<div id="steps"></div>
+<a id="open" target="_blank" rel="noopener noreferrer">Открыть набор в Steam <span>↗</span></a>
+</section>
+</div>
+<div class="pair"><h2>Четыре набора бойцов</h2><span>28 моделей · около 305 МБ на диске</span></div>
+<div class="packs" id="sets">
+<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2846668241"><div><strong>88th Infantry Corps</strong><span>2 модели · пехота и офицер 1-го дивизиона</span></div><b>↗</b></a>
+<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3102090653"><div><strong>17th Regiment</strong><span>8 моделей · Академия, эскадрилья, медблок и штаб</span></div><b>↗</b></a>
+<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=1814727199"><div><strong>Shadow Troopers</strong><span>9 моделей · весь отряд «Тень»</span></div><b>↗</b></a>
+<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2044717854"><div><strong>CloneTroopers Pack · Clean</strong><span>9 моделей · разведка, снабжение и другие службы</span></div><b>↗</b></a>
+</div>
+<details><summary>Проверить на Venator · ещё 4 подписки</summary>
+<p>Для корабля установи карту и три набора обстановки. Закрой обе игры и редактор. Запусти <code>04-VENATOR.cmd</code>, открой <code>Assets/venator.scene</code> и нажми Play.</p>
+<div class="packs">
+<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=1257128301">Venator · карта <b>↗</b></a>
+<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=1251088550">Venator · детали корабля <b>↗</b></a>
+<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=1841418570">Miscellaneous · обстановка <b>↗</b></a>
+<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=946190478">Rogue One · предметы <b>↗</b></a>
+</div></details>
+<footer><span class="focus">Без карты</span><p>Установи Garry’s Mod, s&amp;box, редактор и четыре набора бойцов. После загрузки закрой игры и редактор, оставь Steam открытым. Запусти <code>06-CLONES.cmd</code> и выбери <code>Assets/clones.scene → Play</code>. Нажми <kbd>C</kbd> для сравнения со штатной формой. Подсказка клавиш рассчитана на полный набор подписок и свободный устав.</p></footer>
+</main>
+<script type="application/json" id="profiles">{"units":["Академия","1-й дивизион «Воргла»","17-й специальный взвод","Учебный медблок","Тень","Штаб"],"colors":["#FF973D","#F55661","#58B0FF","#40E9BC","#B28AFF","#F0CD68"],"jobs":["Штурмовик","Инженер","Медик","Разведчик","Снабженец","Пилот","Командир"],"ranks":["Кадет","Рядовой","Капрал","Сержант","Старшина","Лейтенант","Капитан"],"models":[["Кадет","3102090653","models/io/clone/nt/nt.mdl"],["17-й • эскадрилья","3102090653","models/io/clone/pilot/pilot.mdl"],["Полевой медик","2044717854","models/krristof/ct/medic/medic.mdl"],["Разведка ARF","2044717854","models/krristof/ct/arf/arftrooper.mdl"],["Тяжёлый ранец","2044717854","models/krristof/ct/heavy/heavy.mdl"],["Пилот","2044717854","models/krristof/ct/pilot/pilot.mdl"],["Патруль BARC","2044717854","models/krristof/ct/barc/barc.mdl"],["88-й • пехота","2846668241","models/88th/trooper1.mdl"],["17-й • штурмовик","3102090653","models/io/clone/storm/ct.mdl"],["17-й • медик","3102090653","models/io/clone/medic/medic.mdl"],["17-й • спецназ","3102090653","models/io/clone/ark/ark.mdl"],["Тень • боец","1814727199","models/cgi_ultimate/shadow/trooper/trooper.mdl"],["Тень • техник","1814727199","models/cgi_ultimate/shadow/barc/barc.mdl"],["Тень • медик","1814727199","models/cgi_ultimate/shadow/medic/medic.mdl"],["Тень • разведка","1814727199","models/cgi_ultimate/shadow/arf/arf.mdl"],["Тень • десантный ранец","1814727199","models/cgi_ultimate/shadow/paratrooper/paratrooper.mdl"],["Тень • пилот","1814727199","models/cgi_ultimate/shadow/pilot/pilot.mdl"],["Штаб • служебная форма","3102090653","models/io/clone/comm_p/comm_p.mdl"],["Линейная броня","2044717854","models/krristof/ct/trooper/trooper.mdl"],["Инструктор","3102090653","models/io/clone/inc/inc.mdl"],["Штурмовая броня ARC","2044717854","models/krristof/ct/arc/arc.mdl"],["Тень • сержант","1814727199","models/cgi_ultimate/shadow/sergeant/sergeant.mdl"],["Полевой офицер","2044717854","models/krristof/ct/officer/officer.mdl"],["Командир","2044717854","models/krristof/ct/commander/commander.mdl"],["88-й • офицер","2846668241","models/88th/officer1.mdl"],["17-й • командование","3102090653","models/io/clone/comm/comm.mdl"],["Тень • офицер","1814727199","models/cgi_ultimate/shadow/officer/officer.mdl"],["Тень • командование","1814727199","models/cgi_ultimate/shadow/commander/commander.mdl"]],"rows":[[[0,1,2,3,4,5,6],[7,1,2,3,4,5,6],[8,1,9,10,4,1,6],[9,1,9,3,4,5,6],[11,12,13,14,15,16,11],[17,1,2,3,4,5,6]],[[18,1,2,3,4,5,6],[7,1,2,3,4,5,6],[8,1,9,10,4,1,6],[9,1,9,3,4,5,6],[11,12,13,14,15,16,11],[17,1,2,3,4,5,6]],[[18,1,2,3,4,5,6],[7,1,2,3,4,5,6],[8,1,9,10,4,1,6],[9,1,9,3,4,5,6],[11,12,13,14,15,16,11],[17,1,2,3,4,5,6]],[[19,1,2,3,4,5,6],[7,1,2,3,4,5,6],[20,1,9,10,4,1,6],[9,1,9,3,4,5,6],[21,12,13,14,15,16,21],[17,1,2,3,4,5,6]],[[19,1,2,3,4,5,6],[7,1,2,3,4,5,6],[20,1,9,10,4,1,6],[9,1,9,3,4,5,6],[21,12,13,14,15,16,21],[17,1,2,3,4,5,6]],[[22,1,2,3,4,5,23],[24,1,2,3,4,5,24],[25,1,9,10,4,1,25],[9,1,9,3,4,5,23],[26,12,13,14,15,16,27],[22,1,2,3,4,5,23]],[[23,1,2,3,4,5,23],[24,1,2,3,4,5,24],[25,1,9,10,4,1,25],[9,1,9,3,4,5,23],[26,12,13,14,15,16,27],[22,1,2,3,4,5,23]]]}</script>
+<script>
+const byId=id=>document.getElementById(id);
+const data=JSON.parse(byId('profiles').textContent);
+const sets=Array.from(document.querySelectorAll('#sets a'));
+const marks=['M22 44 42 21 62 44','M20 21 42 34 64 21 M20 35 42 48 64 35','M34 22V47 M50 22V47','M42 20V48 M28 34H56','M23 22H61L23 45H61','M42 19 61 34 42 49 23 34Z'];
+const controls=['division','job','rank'].map(byId);
+function choose(){
+ const [division,job,rank]=controls.map(x=>x.selectedIndex);
+ const index=data.rows[rank][division][job];
+ const [title,id,mdl]=data.models[index];
+ const target=sets.find(x=>x.href.endsWith('='+id));
+ for(const a of sets)a.setAttribute('aria-current',a===target?'true':'false');
+ byId('pack').textContent=target.querySelector('strong').textContent;
+ byId('name').textContent=job===1&&id==='3102090653'?'Эскадрилья • инженер':title;
+ byId('role').textContent=data.ranks[rank]+'   /   '+data.jobs[job];
+ byId('file').textContent=mdl;
+ byId('mark').setAttribute('d',marks[division]);
+ byId('badge').style.color=data.colors[division];
+ byId('grade').textContent=['I','II','III','IV','V','VI','VII'][rank];
+ byId('open').href=target.href;
+ byId('steps').replaceChildren('В студии');
+ for(const [key,n] of [['Home',1],['F4',division],['F3',job],['R',rank]]){
+  if(!n)continue;
+  const k=document.createElement('kbd');
+  k.textContent=key+(n===1?'':' × '+n);
+  byId('steps').append(k);
+ }
+}
+[data.units,data.jobs,data.ranks].forEach((list,i)=>{
+ for(const label of list)controls[i].add(new Option(label));
+ controls[i].selectedIndex=[1,0,5][i];
+ controls[i].addEventListener('change',choose);
+});
+for(const a of document.querySelectorAll('a')){a.target='_blank';a.rel='noopener noreferrer'}
+choose();
+</script>
+</html>

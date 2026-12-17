@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-param([ValidateSet('start','server','report','test','venator','unlink')] [string]$Mode='start',[string]$Editor='')
+param([ValidateSet('start','server','report','test','venator','clones','unlink')] [string]$Mode='start',[string]$Editor='')
 $ErrorActionPreference='Stop'
 $build='0.9.2-alpha'
 $project=Join-Path $PSScriptRoot 'Rayon.sbproj'
@@ -27,7 +27,7 @@ function Set-VenatorLinks {
         $root=Join-Path $library 'steamapps/common/GarrysMod'
         if (!(Test-Path -LiteralPath (Join-Path $root 'garrysmod/garrysmod_dir.vpk'))) {continue}
         $packs=Join-Path $library 'steamapps/workshop/content/4000'
-        Connect-VenatorPacks -GameRoot $root -WorkshopRoot $packs -Disconnect:($Mode -eq 'unlink')
+        Connect-VenatorPacks -GameRoot $root -WorkshopRoot $packs -Disconnect:($Mode -eq 'unlink') -ClonesOnly:($Mode -eq 'clones')
         return
     }
     throw "Steam не нашёл Garry's Mod. См. VENATOR.md."
@@ -118,7 +118,7 @@ function Read-SessionLog($session,[string]$name) {
     } finally {$stream.Dispose()}
 }
 function Export-Report {
-    if (!(Test-Path -LiteralPath $stamp)) {throw 'Сначала запустите 01-START.cmd или 03-SERVER.cmd и повторите проблему.'}
+    if (!(Test-Path -LiteralPath $stamp)) {throw 'Сначала запустите сборку через 01, 03, 04 или 06 и повторите проблему.'}
     $session=Get-Content -LiteralPath $stamp -Raw -Encoding UTF8 | ConvertFrom-Json
     $rows=@("Район до утра   $build","Начало UTC   $($session.utc)","Конец UTC   $([DateTime]::UtcNow.ToString('u'))","ОС   $([Environment]::OSVersion.VersionString)","PowerShell   $($PSVersionTable.PSVersion)")
     $lines=@()
@@ -162,19 +162,19 @@ if ($Mode -eq 'server') {
 }
 if (Get-Process -Name 'sbox-dev' -ErrorAction SilentlyContinue) {throw 'Сначала закройте редактор. Если тест уже выполнен, запустите 02-REPORT.cmd.'}
 if ($Mode -eq 'unlink') {Set-VenatorLinks; exit}
-if ($Mode -eq 'venator') {
-    foreach ($part in @('Assets/venator.scene','Code/RenderVenator.cs','Code/UniformReview.cs','Code/VenatorPack.cs','Server/Venator.ps1')) {
+if ($Mode -in @('venator','clones')) {
+    foreach ($part in @("Assets/$Mode.scene",'Code/RenderVenator.cs','Code/UniformReview.cs','Code/VenatorPack.cs','Code/CloneKits.cs','Code/RenderClones.cs','Server/Venator.ps1')) {
         if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $part) -PathType Leaf)) {throw "Не найден $part"}
     }
 }
 $exe=Find-Executable $false
 if (!$exe) {New-Session ''; throw 'Установите s&box editor в Steam и повторите запуск.'}
-if ($Mode -eq 'venator') {Set-VenatorLinks}
+if ($Mode -in @('venator','clones')) {Set-VenatorLinks}
 $dir=Split-Path -Parent $exe
 $engineRoot=$env:FACEPUNCH_ENGINE
 if (!$engineRoot) {$engineRoot=$dir}
 New-Session (Join-Path $engineRoot 'logs')
 Write-Host "Редактор   $exe"
-$sceneName=if ($Mode -eq 'venator') {'venator'} else {'garrison'}
+$sceneName=if ($Mode -in @('venator','clones')) {$Mode} else {'garrison'}
 Write-Host "Откройте Assets/$sceneName.scene и нажмите Play. После теста закройте редактор и запустите 02-REPORT.cmd."
 Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList ('-project "'+$project+'"')
