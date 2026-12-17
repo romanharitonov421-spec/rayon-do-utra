@@ -12,3 +12,6 @@ officers.json
 *.user
 *.sln*
 Code/*.csproj
+
+/Reports/
+/.playtest.json
