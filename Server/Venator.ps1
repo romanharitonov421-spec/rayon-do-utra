@@ -1,7 +1,18 @@
 ﻿#requires -Version 5.1
 # Only directory links are created. No game files are unpacked or edited.
-function Connect-VenatorPacks([string]$GameRoot,[string]$WorkshopRoot,[switch]$Disconnect) {
-    $ids=@('1257128301','1251088550','1841418570','946190478')
+function Connect-VenatorPacks([string]$GameRoot,[string]$WorkshopRoot,[switch]$Disconnect,[switch]$ClonesOnly) {
+    $map=@('1257128301','1251088550','1841418570','946190478')
+    $sets=@('2846668241','3102090653','1814727199','2044717854')
+    $ids=@()
+    if (!$ClonesOnly -or $Disconnect) {$ids+=$map}
+    foreach ($set in $sets) {
+        if ($Disconnect -or (Test-Path -LiteralPath (Join-Path $WorkshopRoot $set) -PathType Container)) {
+            $ids+=$set
+        } else {
+            Write-Host "Дополнительная подписка   https://steamcommunity.com/sharedfiles/filedetails/?id=$set"
+        }
+    }
+    if (!$ids.Count) {throw 'Для примерочной нужен хотя бы один набор бойцов. Выберите подписку выше и дождитесь установки.'}
     if (!(Test-Path -LiteralPath (Join-Path $GameRoot 'garrysmod/garrysmod_dir.vpk') -PathType Leaf)) {
         throw 'Укажите корневую папку GarrysMod. Внутри нужен garrysmod/garrysmod_dir.vpk.'
     }
@@ -30,14 +41,23 @@ function Connect-VenatorPacks([string]$GameRoot,[string]$WorkshopRoot,[switch]$D
         if ([bool]$item -eq [bool]$Disconnect) {$links+=@{Path=$path; Target=$target}}
     }
     $kind=if ($env:OS -eq 'Windows_NT') {'Junction'} else {'SymbolicLink'}
-    foreach ($link in $links) {
-        if ($Disconnect) {
-            # Never recursively remove a Workshop folder.
-            [IO.Directory]::Delete($link.Path)
-        } else {
-            [void](New-Item -ItemType $kind -Path $link.Path -Target $link.Target)
-        }
+    if ($Disconnect) {
+        # Never recursively remove a Workshop directory.
+        foreach ($link in $links) {[IO.Directory]::Delete($link.Path)}
+        Write-Host 'Ссылки на пакеты отключены. Файлы Steam сохранены.'
+        return
     }
-    if ($Disconnect) {Write-Host 'Ссылки на пакеты отключены. Файлы Steam сохранены.'}
-    else {Write-Host 'Venator • доступны четыре архива Workshop. Загрузку сцены подтвердит метка venator.ready.'}
+    $created=@()
+    try {
+        foreach ($link in $links) {
+            [void](New-Item -ItemType $kind -Path $link.Path -Target $link.Target -ErrorAction Stop)
+            $created+=$link.Path
+        }
+    } catch {
+        foreach ($path in $created) {[IO.Directory]::Delete($path)}
+        throw
+    }
+    $count=@($ids | Where-Object {$_ -in $sets}).Count
+    Write-Host "Workshop • наборы бойцов $count из $($sets.Count). В примерочной клавиша C переключает форму."
+    if (!$ClonesOnly) {Write-Host 'Venator • карта и три пакета обстановки доступны.'}
 }
