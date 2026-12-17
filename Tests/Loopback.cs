@@ -135,7 +135,7 @@ internal static class Loopback
                     if(!deployed && i is not (0 or 100 or 280))continue;
                     var frame=JsonSerializer.Deserialize<Frame>(wire);
                     int expected=i is >=100 and <280?0:1;
-                    if(frame.Crew.Any(q=>q.Garb.Look.Helmet!=expected || q.Garb.Decor.Trim!=expected))
+                    if(frame.Crew.Any(q=>q.Garb.Look.Helmet!=expected || q.Garb.Decor.Trim!=expected || q.Garb.FixedKit!=(expected==0)))
                         throw new Exception("На клиенте устарела форма");
                     if(deployed)link.Input(game,frame);
                     else if(frame.Combat!=null)throw new Exception("На базу попали данные боя");

@@ -40,6 +40,40 @@ try {
         if ([IO.File]::ReadAllText((Join-Path $packs "$id/temp.gma")) -ne 'GMAD') {throw 'lost source'}
     }
     Write-Host 'OK - Workshop links, idempotency, invalid input, collision, unlink'
+    $sets=@('2846668241','3102090653','1814727199','2044717854')
+    Expect-Failure {Connect-VenatorPacks $game $packs -ClonesOnly}
+    foreach ($set in $sets) {
+        $dir=Join-Path $packs $set
+        [void][IO.Directory]::CreateDirectory($dir)
+        [IO.File]::WriteAllText((Join-Path $dir "set-$set.gma"),'GMAD')
+        if ($set -eq $sets[0]) {
+            Connect-VenatorPacks $game $packs -ClonesOnly
+            if (!(Test-Path -LiteralPath (Join-Path $game "rayon-venator-$set/set-$set.gma"))) {throw 'single pack'}
+            if (Test-Path -LiteralPath (Join-Path $game "rayon-venator-$($ids[0])")) {throw 'studio mounted map'}
+        }
+    }
+    $extra=Join-Path $packs '1814727199/bad.gma'
+    [IO.File]::WriteAllText($extra,'GMAD')
+    Expect-Failure {Connect-VenatorPacks $game $packs -ClonesOnly}
+    [IO.File]::Delete($extra)
+    $bad=Join-Path $packs '3102090653/set-3102090653.gma'
+    [IO.File]::WriteAllText($bad,'bad')
+    Expect-Failure {Connect-VenatorPacks $game $packs -ClonesOnly}
+    if (Test-Path -LiteralPath (Join-Path $game 'rayon-venator-1814727199')) {throw 'partial preflight'}
+    [IO.File]::WriteAllText($bad,'GMAD')
+    Connect-VenatorPacks $game $packs -ClonesOnly
+    Connect-VenatorPacks $game $packs
+    Connect-VenatorPacks $game $packs
+    foreach ($id in ($ids+$sets)) {
+        if (!(Test-Path -LiteralPath (Join-Path $game "rayon-venator-$id"))) {throw 'incomplete combined set'}
+    }
+    Connect-VenatorPacks $game $packs -Disconnect
+    foreach ($id in ($ids+$sets)) {
+        if (Test-Path -LiteralPath (Join-Path $game "rayon-venator-$id")) {throw 'combined unlink'}
+        if (!(Get-ChildItem -LiteralPath (Join-Path $packs "$id") -Filter '*.gma')) {throw 'missing original'}
+    }
+    Write-Host 'OK - clone-only studio, partial installation, damaged and duplicate GMA, all 8 links'
+
 } finally {
     # All targets in this test are inside the private temporary directory.
     Remove-Item -LiteralPath $root -Recurse -Force

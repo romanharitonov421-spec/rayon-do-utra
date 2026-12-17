@@ -20,6 +20,10 @@ Error CS1234 C:\Users\ExampleUser\Rayon\Code\Host.cs(12,3) 76561199999999999 192
 [RDU092] venator.loaded
 [RDU092] venator.props
 [RDU092] venator.ready
+[RDU092] clones.indexed
+[RDU092] clones.loaded
+[RDU092] clones.failed • leave_out
+[RDU092] clones.ready
 [RDU092] combat.assault
 [RDU092] combat.victory
 Exception token=leave_out
@@ -32,6 +36,9 @@ Exception token=leave_out
     $out=Get-Content -LiteralPath $files[0].FullName -Raw -Encoding UTF8
     if ($out -match 'old_session_only|ExampleUser|765611|192\.168|example.org|leave_out') {throw 'privacy'}
     if ($out -notmatch 'venator.ready' -or $out -notmatch 'venator.props') {throw 'missing map stages'}
+    foreach ($stage in @('clones.indexed','clones.loaded','clones.failed','clones.ready')) {
+        if (!$out.Contains($stage)) {throw 'missing clone stages'}
+    }
     if ($out -notmatch 'training.droid' -or $out -notmatch 'vehicle.enter') {throw 'missing server stages'}
     if ($out -notmatch 'combat.victory' -or $out -notmatch 'combat.assault' -or $out -notmatch 'scene.started' -or $out -notmatch 'Host.cs' -or $out -notmatch 'CS1234') {throw 'missing errors'}
     New-Session $root
