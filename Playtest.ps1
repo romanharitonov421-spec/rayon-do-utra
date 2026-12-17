@@ -1,17 +1,19 @@
 ﻿#requires -Version 5.1
-param([ValidateSet('start','report','test')] [string]$Mode='start',[string]$Editor='')
+param([ValidateSet('start','server','report','test')] [string]$Mode='start',[string]$Editor='')
 $ErrorActionPreference='Stop'
-$build='0.9-alpha'
+$build='0.9.1-alpha'
 $project=Join-Path $PSScriptRoot 'Rayon.sbproj'
 $stamp=Join-Path $PSScriptRoot '.playtest.json'
 $reports=Join-Path $PSScriptRoot 'Reports'
-$logNames=@('sbox-dev.log','sbox-editor.log')
+$logNames=@('sbox-dev.log','sbox-editor.log','sbox-server.log','sbox-dedicated.log')
 $utf8=New-Object System.Text.UTF8Encoding($true)
 
-function Find-Editor {
+function Find-Executable([bool]$dedicated) {
+    $filename=if ($dedicated) {'sbox-server.exe'} else {'sbox-dev.exe'}
+    $folders=if ($dedicated) {@('sbox dedicated server','sbox-server')} else {@('sbox','sbox editor','sbox-editor')}
     if ($Editor) {
         $chosen=Get-Item -LiteralPath $Editor
-        if ($chosen.Name -ne 'sbox-dev.exe' -or $chosen.PSIsContainer) {throw 'Нужен файл sbox-dev.exe'}
+        if ($chosen.Name -ne $filename -or $chosen.PSIsContainer) {throw "Нужен файл $filename"}
         return $chosen.FullName
     }
     $steam=(Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
@@ -24,17 +26,17 @@ function Find-Editor {
             }
         }
         foreach ($dir in ($libraries | Select-Object -Unique)) {
-            foreach ($folder in @('sbox','sbox editor','sbox-editor')) {
-                $exe=Join-Path $dir "steamapps\common\$folder\sbox-dev.exe"
+            foreach ($folder in $folders) {
+                $exe=Join-Path $dir "steamapps\common\$folder\$filename"
                 if (Test-Path -LiteralPath $exe -PathType Leaf) {return $exe}
             }
         }
     }
     Add-Type -AssemblyName System.Windows.Forms
     $dialog=New-Object System.Windows.Forms.OpenFileDialog
-    $dialog.Title='Выберите sbox-dev.exe из папки редактора Steam'
-    $dialog.Filter='s&box editor|sbox-dev.exe'
-    if ($dialog.ShowDialog() -eq 'OK' -and (Split-Path $dialog.FileName -Leaf) -eq 'sbox-dev.exe') {return $dialog.FileName}
+    $dialog.Title="Выберите $filename из папки установки Steam"
+    $dialog.Filter="s&box|$filename"
+    if ($dialog.ShowDialog() -eq 'OK' -and (Split-Path $dialog.FileName -Leaf) -eq $filename) {return $dialog.FileName}
 }
 function Open-Log([string]$path) {
     return [IO.File]::Open($path,'Open','Read',([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
@@ -65,7 +67,7 @@ function New-Session([string]$directory) {
     [IO.File]::WriteAllText($stamp,($state | ConvertTo-Json -Depth 5),$utf8)
 }
 function Clean-Line([string]$line) {
-    if ($line -match '\[RDU090\]\s+([a-z.]+)') {return "[RDU090] $($Matches[1])"}
+    if ($line -match '\[RDU091\]\s+([a-z.]+)') {return "[RDU091] $($Matches[1])"}
     if ($env:USERNAME -and $env:USERNAME.Length -ge 3) {
         $line=$line -replace ('(?i)(?<![a-z0-9])'+[regex]::Escape($env:USERNAME)+'(?![a-z0-9])'),'[USER]'
     }
@@ -102,7 +104,7 @@ function Read-SessionLog($session,[string]$name) {
     } finally {$stream.Dispose()}
 }
 function Export-Report {
-    if (!(Test-Path -LiteralPath $stamp)) {throw 'Сначала запустите 01-START.cmd и повторите проблему.'}
+    if (!(Test-Path -LiteralPath $stamp)) {throw 'Сначала запустите 01-START.cmd или 03-SERVER.cmd и повторите проблему.'}
     $session=Get-Content -LiteralPath $stamp -Raw -Encoding UTF8 | ConvertFrom-Json
     $rows=@("Район до утра   $build","Начало UTC   $($session.utc)","Конец UTC   $([DateTime]::UtcNow.ToString('u'))","ОС   $([Environment]::OSVersion.VersionString)","PowerShell   $($PSVersionTable.PSVersion)")
     $lines=@()
@@ -115,10 +117,10 @@ function Export-Report {
         $rows+='Нет новых строк диагностики. Нужен снимок Console или ошибки запуска.'
         Write-Warning $rows[-1]
     }
-    if (!($lines -match '\[RDU090\]')) {$rows+='Метки проекта не обнаружены. Запуск сцены не подтверждён.'}
+    if (!($lines -match '\[RDU091\]')) {$rows+='Метки проекта не обнаружены. Запуск сцены не подтверждён.'}
     $rows+=$lines
     [void][IO.Directory]::CreateDirectory($reports)
-    $base=Join-Path $reports ("Rayon-090-"+[DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff'))
+    $base=Join-Path $reports ("Rayon-091-"+[DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff'))
     [IO.File]::WriteAllLines("$base.txt",[string[]]$rows,$utf8)
     Compress-Archive -LiteralPath "$base.txt" -DestinationPath "$base.zip"
     Write-Host "Готово. Проверьте TXT перед отправкой архива. Ничего не отправлено автоматически."
@@ -130,11 +132,22 @@ if ($Mode -eq 'report') {
     Start-Process explorer.exe -ArgumentList ('"'+$reports+'"')
     exit
 }
-foreach ($file in @('Rayon.sbproj','Assets/garrison.scene','Code/Host.cs','Code/Client.cs','Code/Display.cs')) {
+foreach ($file in @('Rayon.sbproj','Assets/garrison.scene','Code/Host.cs','Code/Client.cs','Code/Display.cs','Code/Clearance.cs','Code/Radio.cs','Code/Medical.cs','Code/Skiff.cs')) {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file) -PathType Leaf)) {throw "Нет $file. Распакуйте весь архив."}
 }
+if ($Mode -eq 'server') {
+    if (Get-Process -Name 'sbox-server' -ErrorAction SilentlyContinue) {throw 'Выделенный сервер уже запущен.'}
+    $exe=Find-Executable $true
+    if (!$exe) {throw 'Установите s&box Dedicated Server через SteamCMD (1892930).'}
+    $dir=Split-Path -Parent $exe
+    New-Session (Join-Path $dir 'logs')
+    Write-Host 'Сервер откроется в отдельном окне. Для подключения с этого же ПК выполните connect local в консоли игры.'
+    Write-Host 'Закройте сервер перед сбором отчёта. Используйте отдельную папку для одновременного запуска редактора.'
+    Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList ('+net_allow_local 1 +game "'+$project+'"')
+    exit
+}
 if (Get-Process -Name 'sbox-dev' -ErrorAction SilentlyContinue) {throw 'Сначала закройте редактор. Если тест уже выполнен, запустите 02-REPORT.cmd.'}
-$exe=Find-Editor
+$exe=Find-Executable $false
 if (!$exe) {New-Session ''; throw 'Установите s&box editor в Steam и повторите запуск.'}
 $dir=Split-Path -Parent $exe
 $engineRoot=$env:FACEPUNCH_ENGINE

@@ -15,3 +15,11 @@ Code/*.csproj
 
 /Reports/
 /.playtest.json
+
+# Local NextRP transfers can contain account and database configuration.
+starwarsrp.zip
+addons.zip
+bin.zip
+nextrp_*.json
+private*.json
+*.sql
