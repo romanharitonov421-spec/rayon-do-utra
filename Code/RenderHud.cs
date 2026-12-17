@@ -7,6 +7,7 @@ namespace Rayon;
 public sealed partial class Display
 {
     internal Trooper Suit;
+    internal VehicleState Vehicle;
     internal string Warning="";
     internal float HurtUntil;
     internal bool Scoped;
@@ -20,12 +21,13 @@ public sealed partial class Display
     {
         combat=Panel.AddChild<Panel>();
         combat.Style.Set("position: absolute; width: 100%; height: 100%; align-items: center; justify-content: center; pointer-events: none;");
+        CreateScanner();
         flash=combat.AddChild<Panel>();
         flash.Style.Set("position: absolute; width: 100%; height: 100%; border: 10px solid #ff4d5755; background-color: #ff314216;");
         scope=combat.AddChild<Panel>();
         scope.Style.Set("position: absolute; width: 61vh; height: 61vh; border-radius: 50%; border: 3px solid #7df2ea; background-color: #69aff010; align-items: center; justify-content: center;");
         Text(scope,"—     ·     ·                 ·     ·     —","color: #97fbff; font-size: 24px;");
-        Text(scope,"P  /  02      2.4×","position: absolute; top: 16%; color: #97fbff;");
+        Text(scope,"ФЕНИКС   /   ОПТИКА","position: absolute; top: 16%; color: #97fbff;");
         const string style="position: absolute; width: 286px; bottom: 4%; flex-direction: column; padding: 14px; background-color: #0c1929ef; border-radius: 7px;";
         var left=combat.AddChild<Panel>();
         left.Style.Set(style+"left: 2%;");
@@ -70,13 +72,19 @@ public sealed partial class Display
         var rig=Armory.Rigs[s.Rig];
         var gun=Armory.Weapons[s.Weapon];
         void Fill(Panel bar,int value,int max)=>bar.Style.Set($"width: {Math.Clamp(value*100/max,0,100)}%;");
-        Fill(hpBar,s.Health,100);Fill(plateBar,s.Plates,rig.Plates);Fill(shieldBar,s.Shield,rig.Shield);
-        Fill(heatBar,s.Heat,100);
+        Fill(hpBar,s.Health,100);Fill(plateBar,s.Plates,s.MaxPlates);Fill(shieldBar,s.Shield,rig.Shield);
+        Fill(heatBar,Vehicle?.Heat??s.Heat,100);
         vitals.Text=$"ОЗ {s.Health}    Броня {s.Plates}    Щит {s.Shield}";
         ability.Text=(s.Pulse>0?$"Q   ЭМИ {Math.Ceiling(s.Pulse)} с":"Q   ЭМИ готов")+(s.Recovery?"   /   +1 жизнь":"");
         weaponLabel.Text=gun.Name+"    /    "+rig.Name;
         magazine.Text=s.Weapon==Armory.Blade?(s.Guard?"Отражение":"Клинок"):
             $"{s.Ammo:00}  /  "+(s.Weapon==Armory.Pistol?"∞":s.Reserve.ToString())+$"    {s.Heat}%";
+        if(Vehicle!=null)
+        {
+            weaponLabel.Text="Вихрь   /   корпус "+Vehicle.Hull+" из "+Skiff.MaxHull;
+            magazine.Text="Нагрев   "+Vehicle.Heat+"%";
+            ability.Text="Пилот    /    F покинуть машину";
+        }
         direction.Text=Warning;
         scope.Style.Set(Scoped?"display: flex;":"display: none;");
         flash.Style.Set(Time.Now<HurtUntil?"display: flex;":"display: none;");

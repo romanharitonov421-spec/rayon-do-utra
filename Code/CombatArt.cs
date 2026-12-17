@@ -6,7 +6,7 @@ public sealed partial class DeckArt
 {
     static Point3 Mix(Point3 a,Point3 b,float t)=>a+(b-a)*t;
     static string BoltTint(int kind)=>kind>=0?Armory.Weapons[kind].Color:Raider.Types[-kind].Tint;
-    public void BuildMachines(CombatFrame frame,CombatFrame previous,float blend,int viewer)
+    public void BuildMachines(CombatFrame frame,CombatFrame previous,float blend,int viewer,bool external=false)
     {
         Parts.Clear();
         float t=(float)frame.Clock;
@@ -16,8 +16,10 @@ public sealed partial class DeckArt
         Box(0,0,0,pulse,pulse,80,fuel,true,true);
         Box(0,0,0,80,80,5,Black);
         Box(0,0,0,81,81,2,White,true);
+        AddSkiff(frame.Craft,t,!external && frame.Craft.Driver==viewer);
         foreach(var unit in frame.Drones)
         {
+            if(unit.Trainee>0 && unit.Trainee!=viewer)continue;
             var at=unit.At;
             if(previous!=null)
                 foreach(var old in previous.Drones)
@@ -26,6 +28,7 @@ public sealed partial class DeckArt
         }
         foreach(var s in frame.Shots)
         {
+            if(s.Trainee>0&&s.Trainee!=viewer)continue;
             var pos=s.At;
             if(previous!=null)
                 foreach(var old in previous.Shots)
@@ -81,6 +84,7 @@ public sealed partial class DeckArt
         string tint=d.Stunned?Teal:spec.Tint;
         if(d.Charge>0)Ray(at,d.Lock,d.Charge<.3f?2.8f:1.35f,d.Charge<.3f?White:tint);
         pose=Pose.Facing(at,d.Yaw,0,d.Stunned?23:0);
+        if(d.Type==Drone.Sentry){Sentry(d,t);return;}
         if(d.Type==Drone.Target)
         {
             if(at.Z>120)
@@ -149,7 +153,7 @@ public sealed partial class DeckArt
     }
 
     public void BuildGun(int weapon,int rig,Point3 eye,float yaw,float pitch,float aim,float kick,
-        float reload,float stride,float swing,bool block,bool hot)
+        float reload,float stride,float swing,bool block,bool hot,Mods installed=Mods.None)
     {
         Parts.Clear();
         var view=Pose.Facing(eye,yaw,pitch);
@@ -226,6 +230,30 @@ public sealed partial class DeckArt
             Box(-3,0,3.36f,.5f,1.7f,1.6f,glow,true);
             Box(13,0,0,12,2.6f,2.9f,Plate);
             Box(13,1.33f,0,11,.17f,.42f,glow,true);
+        }
+        if(weapon==0)
+        {
+            if((installed&Mods.Scope)!=0)
+            {
+                Box(1.7f,0,2.4f,6,2,1.3f,Black);
+                Box(2.4f,0,3.8f,7,3,2.5f,Plate);
+                Box(-1.2f,0,3.8f,.3f,2.2f,1.65f,Teal,true);
+                Box(-1.39f,0,3.8f,.12f,1.78f,1.2f,Black);
+                Box(-1.49f,0,3.8f,.12f,.29f,.29f,Amber,true);
+            }
+            if((installed&Mods.Battery)!=0)
+            {
+                Box(3,0,-4.4f-loading*4,4.4f,5.6f,3.2f,Black);
+                Box(3,0,-5.7f-loading*4,4.7f,5.8f,.54f,glow,true);
+            }
+            if((installed&Mods.Cooler)!=0)
+                for(int i=0;i<4;i++)Box(10+i*.91f,0,.2f,.45f,4.3f,3.4f,i%2==0?Plate:Amber,i%2==1);
+            if((installed&Mods.Laser)!=0)
+            {
+                Box(6,2.4f,.9f,4.8f,1.4f,1.5f,Black);
+                Box(8.5f,2.4f,.9f,.3f,1,1,Hot,true);
+                if(aim<.6f && reload<=0)Ray(pose.At(8.6f,2.4f,.9f),view.At(100,0,0),.09f,Hot);
+            }
         }
         int barrels=weapon==2?3:1;
         for(int i=0;i<barrels;i++)

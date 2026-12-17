@@ -17,6 +17,7 @@ public sealed partial class Rules
         int shift=Shift;
         Now+=dt;Data.ShiftTime+=dt;
         if(shift!=Shift)Announce(Shifts[Shift]+" • "+Alert);
+        SweepRadios();
         Requests.RemoveAll(r=>r.Until<=Now);
         foreach(var p in Crew)
         {
@@ -99,6 +100,8 @@ public sealed partial class Rules
         if(t==null)return "Подойдите ближе и посмотрите на объект";
         switch(t.Key)
         {
+            case "wardrobe":return "@outfit";
+            case "cadet":return "@armory";
             case "armory":return "@armory";
             case "door":
                 if(!Access(p,t.Id)||Carrying(p)||p.Tool>0)return "Нет допуска, каюта занята или руки заняты";
@@ -117,11 +120,17 @@ public sealed partial class Rules
         if(!Online.TryGetValue(p.Account,out var who)||who!=p||value==null||value.Length>80)return "";
         if(verb=="register")return Register(p,value.Trim(),a);
         if(p.Id==0)return "Сначала зарегистрируйтесь";
+        if(verb is "channel" or "transmit" or "unslot" or "tune" or "removechannel")return Radio(p,verb,a,b,value);
+        if(verb is "look" or "mod")return Customize(p,verb,a,b);
         if(verb is "rig" or "primary" or "drill" or "defend" or "extract")return Arm(p,verb,a);
         if(p.Body!=null)
         {
             switch(verb)
             {
+                case "treat":return Battle.TreatSelf(p);
+                case "jet":return Battle.Jet(p);
+                case "board":return Battle.Board(p);
+                case "spar":return Battle.Spar(p);
                 case "reload": Battle.Reload(p);break;
                 case "slot": p.Body.Switch(a,p.Record,Battle.Clock);break;
                 case "pulse": Battle.Ion(p);break;
@@ -136,7 +145,13 @@ public sealed partial class Rules
             case "drop":Drop(p);return "Груз или инструмент отпущен";
             case "job":case "study":case "answer":case "cancel":return Academy(p,verb,a,b);
             case "ask":case "approve":case "reject":case "withdraw":return Supply(p,verb,a);
+            case "formation":case "award":case "strip":return FormationAction(p,verb,a,b,value);
+            case "slots":case "newchar":case "rename":case "selectchar":return Characters(p,verb,a,b,value);
+            case "grant":case "revoke":case "restrict":case "open":return ManageRole(p,verb,a,b);
             case "appoint":case "promote":case "defer":return Personnel(p,verb,a,b);
+            case "found":case "apply":case "cancelapply":case "resign":
+            case "accept":case "decline":case "transfer":case "insignia":
+            case "stripe":case "ratify":case "honour":return Registry(p,verb,a,b,value);
             case "create":case "join":case "leave":return Platoon(p,verb,value,a);
             case "send":case "bonus":case "wear":case "buy":return Money(p,verb,a,b,c,revision);
             default:return "Неизвестное действие";

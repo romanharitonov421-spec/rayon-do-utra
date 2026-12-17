@@ -12,7 +12,7 @@ namespace Rayon;
 public sealed class GarrisonHost : Component, Component.INetworkListener
 {
     // Fixed markers only. Never emit account IDs, player input or save data.
-    internal static void TraceStage(string stage)=>Log.Info("[RDU090] "+stage);
+    internal static void TraceStage(string stage)=>Log.Info("[RDU091] "+stage);
     sealed class Session
     {
         public Player User;
@@ -206,21 +206,32 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         var p=s.User;
         switch(op)
         {
-            case "unit":case "profile":case "tasks":case "supply":case "armory":
+            case "unit":case "profile":case "tasks":case "supply":case "armory":case "radio":
                 Rules.StopInput(p);
                 s.Menu.Show(op);break;
-            case "slot":case "reload":case "pulse":
-                if(s.Menu.Page==null && p.Body!=null)game.Act(p,op,token);
+            case "slot":case "reload":case "pulse":case "treat":case "jet":case "board":case "spar":
+                if(s.Menu.Page==null && p.Body!=null)
+                {
+                    bool riding=p.Body.Mounted;
+                    var result=game.Act(p,op,token);
+                    if(result.Length>0)p.Tell(result);
+                    if(riding!=p.Body.Mounted)TraceStage(riding?"vehicle.exit":"vehicle.enter");
+                    if(op=="spar"&&game.Battle.Stage==Phase.Practice)TraceStage("training.droid");
+                }
                 return;
             case "close":if(p.Id!=0)s.Menu.Close();break;
             case "click":
                 bool deployed=p.Body!=null;
                 bool registered=p.Id!=0;
                 int job=p.Job;
+                var look=p.Record?.Look;
+                var mods=p.Record?.Attachments;
                 s.Menu.Click(token,index,value);
                 if(deployed!=(p.Body!=null))TraceStage(p.Body==null?"deck.exit":"deck.enter");
                 if(!registered && p.Id!=0)TraceStage("player.registered");
                 if(job!=p.Job)TraceStage("job.changed");
+                if(registered && look!=p.Record.Look)TraceStage("outfit.changed");
+                if(registered && mods!=p.Record.Attachments)TraceStage("weapon.modified");
                 break;
             case "use":case "drop":
                 if(s.Menu.Page!=null||game.Now<p.NextUse)return;

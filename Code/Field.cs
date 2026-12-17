@@ -44,7 +44,8 @@ public sealed partial class Rules
         }
         var f=Field;
         int id=port.Key=="desk"?6:port.Key=="antenna"?3:port.Id;
-        if(p.Job!=id)return "Ваш пост • "+Jobs[p.Job];
+        if(p.Tool!=0 && p.Tool!=id)return "Сначала отпустите инструмент";
+        if(!p.Trained(id))return "Ваш пост • "+Jobs[p.Job];
         var t=f.Posts[id-1];
         if(t.Ready||t.User!=0&&t.User!=p.Id)return "Пост занят или завершён";
         t.Drone=false;t.Absent=0;
@@ -93,7 +94,7 @@ public sealed partial class Rules
         {
             if(t.Ready)continue;
             var p=Find(t.User);
-            if(p!=null && (p.Job!=t.Job || p.Pos.Distance(t.Place)>(t.Job==2?350:155))){Release(t);p=null;}
+            if(p!=null && (!p.Trained(t.Job) || p.Pos.Distance(t.Place)>(t.Job==2?350:155))){Release(t);p=null;}
             if(p!=null)
             {
                 if(t.Job==2)

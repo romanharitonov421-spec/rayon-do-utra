@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace Rayon;
 
-public enum Drone { Target,Wasp,Lancer,Bulwark,Warden }
+public enum Drone { Target,Wasp,Lancer,Bulwark,Warden,Sentry }
 public sealed record Chassis(string Name,int Life,int Shield,float Radius,float Height,
     float Speed,float Reach,float Windup,float Pause,int Damage,float BoltSpeed,int Salvo,string Tint);
 public sealed class Raider
@@ -13,11 +13,12 @@ public sealed class Raider
         new("Оса",78,0,29,69,229,430,.64f,1.3f,16,560,1,"#FF8D40"),
         new("Пика",104,18,33,111,125,1550,1.32f,2.1f,38,1360,1,"#E383FF"),
         new("Заслон",198,99,45,77,97,830,.94f,1.7f,15,645,3,"#FB565C"),
-        new("Страж",650,185,69,109,91,1110,1.1f,1.55f,19,710,5,"#FF4871")
+        new("Страж",650,185,69,109,91,1110,1.1f,1.55f,19,710,5,"#FF4871"),
+        new("Дозор",125,25,26,51,108,1190,.87f,1.45f,18,900,1,"#FFC056")
     ];
     public Drone Type;
     public Chassis Spec=>Types[(int)Type];
-    public int Id,Health,MaxHealth,Shield,Waypoint;
+    public int Id,Health,MaxHealth,Shield,Waypoint,Trainee;
     public P At;
     public float Z,Yaw=180;
     public double Stunned,Ready,FireAt;
@@ -51,6 +52,10 @@ public sealed partial class Defense
     static P Route(Raider e)
     {
         int side=e.Flank;
+        if(e.Type==Drone.Sentry)return e.Waypoint switch {
+            0=>new(6300,side*58),1=>new(6140,side*223),2=>new(5860,side*223),
+            3=>new(5860,side*72),4=>new(5650,side*72),_=>new(5580,side*58)
+        };
         return e.Waypoint switch {
             0=>new(6690,side*e.Lane),
             1=>new(6310,side*e.Lane),
@@ -70,7 +75,8 @@ public sealed partial class Defense
             e.Waypoint++;
             dest=Route(e);
         }
-        e.At=e.At.Towards(dest,e.Spec.Speed*dt);
+        var next=e.At.Towards(dest,e.Spec.Speed*dt);
+        e.At=e.Type==Drone.Sentry?Deck.Move(e.At,next-e.At,20):next;
     }
     Point3 Target(Raider e,out float distance)
     {
@@ -117,7 +123,7 @@ public sealed partial class Defense
                 e.Ready=Clock+e.Spec.Pause*(e.Type==Drone.Warden&&Reinforced?.61:1);
                 continue;
             }
-            e.Z=e.Spec.Height+MathF.Sin((float)Clock*2.7f+e.Id)*5;
+            if(e.Type!=Drone.Sentry)e.Z=e.Spec.Height+MathF.Sin((float)Clock*2.7f+e.Id)*5;
             var target=Target(e,out float distance);
             var heading=target-e.Center;
             e.Yaw=MathF.Atan2(heading.Y,heading.X)*180/MathF.PI;
@@ -144,7 +150,7 @@ public sealed partial class Defense
         for(int i=-width;i<=width;i++)
         {
             var direction=(aim+side*(i*.105f)).Unit();
-            Launch(0,-(int)e.Type,e.Center,direction*e.Spec.BoltSpeed,e.Spec.Damage);
+            Launch(0,-(int)e.Type,e.Center,direction*e.Spec.BoltSpeed,e.Spec.Damage,e.Trainee);
         }
         FlashAt(Effect.Fire,e.Center,0,-(int)e.Type);
     }

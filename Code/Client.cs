@@ -38,6 +38,7 @@ internal sealed partial class Client
         hud.Send=host.Send;
         foreach(var b in Station.Blocks)Box(b.At,b.Z,b.W,b.D,b.H,"#"+b.Color);
         fixedCount=modelCount;
+        SetupUniforms();
     }
     public void Dispose(){sound.Stop();root.Destroy();Mouse.Visibility=MouseVisibility.Auto;}
     public void Open(int player,Screen menu,string message)
@@ -46,6 +47,7 @@ internal sealed partial class Client
         id=player;page=menu;
         if(!string.IsNullOrEmpty(message)){notice=message;noticeUntil=Time.Now+4;}
         hud.Menu=menu;
+        Fit(menu);
     }
     void Box(P at,float height,float w,float d,float h,Color color,float heading=0,bool round=false)
     {
@@ -95,6 +97,19 @@ internal sealed partial class Client
         string accent=t.Key is "patrol" or "jam"?"#FF576D":t.Key is "post" or "desk" or "antenna"?Orange:Aqua;
         switch(t.Shape)
         {
+            case "wardrobe":
+                Box(a,49,26,70,98,Dark);
+                Box(a,85,27,71,5,Aqua);
+                Box(a,5,40,74,8,"#476887");
+                Box(a,53,28,30,27,White);
+                Box(a,70,29,25,11,Orange);
+                z=122;break;
+            case "cadet":
+                Box(a,29,36,47,58,Dark);
+                Box(a,52,37,48,4,Aqua);
+                Box(a,69,32,39,22,"#44627D");
+                Box(a,68,33,30,6,Orange);
+                z=103;break;
             case "armory":
                 Box(a,29,39,39,58,Dark);
                 Box(a,49,41,41,4,Orange);
@@ -137,10 +152,13 @@ internal sealed partial class Client
         P at=me?.At??camera;
         int room=me?.Room??0;
         modelCount=fixedCount;wordCount=0;
+        uniforms.Parts.Clear();
+        nativeCount=0;
         var deployed=f.Combat?.Team.FirstOrDefault(x=>x.Id==id);
         if(deployed!=null && me!=null)
         {
             ReadBattle(f.Combat,deployed);
+            EndUniforms();
             HideUnused();
             return;
         }
@@ -153,9 +171,10 @@ internal sealed partial class Client
         foreach(var q in f.Crew)
         {
             if(q.Id==id||q.Room!=room)continue;
-            Person(q.At,q.Yaw,q.Face,q.Suit,q.Badge);
+            DrawUniform(q,false);
             if(at.Distance(q.At)<500)Label(q.At,87,q.Tag+" · "+Rules.Jobs[q.Job],Aqua);
         }
+        EndUniforms();
         if(room>=9)
             Box(new(Station.X(room),Station.Side(room)*454),120,136,4,10,me.Light==1?Orange:me.Light==2?"#D49BFF":Aqua);
         for(int k=0;k<2;k++)for(int i=0;i<f.Stock[k];i++)
@@ -185,6 +204,7 @@ internal sealed partial class Client
         Mouse.Visibility=page!=null?MouseVisibility.Visible:MouseVisibility.Hidden;
         hud.Toast=Time.Now<noticeUntil?notice:"";
         bool aiming=false,moving=false;
+        if(page==null && Input.Keyboard.Pressed("y"))host.Send("radio");
         if(page==null && Input.Keyboard.Pressed("b"))host.Send("armory");
         if(Input.Keyboard.Pressed("f1"))host.Send("unit");
         if(Input.Keyboard.Pressed("f2"))host.Send("profile");
@@ -213,6 +233,12 @@ internal sealed partial class Client
                 if(Input.Keyboard.Pressed("3"))host.Send("slot",3);
                 if(Input.Keyboard.Pressed("r"))host.Send("reload");
                 if(Input.Keyboard.Pressed("q"))host.Send("pulse");
+                if(Input.Keyboard.Pressed("f"))host.Send("board");
+                if(Input.Keyboard.Pressed("n"))host.Send("spar");
+                if(Input.Keyboard.Pressed("x"))tactical.Adjust(shift);
+                if(Input.Keyboard.Pressed("u"))external=!external;
+                if(Input.Keyboard.Pressed("z"))host.Send("treat");
+                if(Input.Keyboard.Pressed("space"))host.Send("jet");
             }
             if(nextInput<=Time.Now||use||lastKeys!=keys)
             {
@@ -222,7 +248,12 @@ internal sealed partial class Client
             }
             if(fight==null)StationControls(use,shift);
         }
-        camera=camera.Towards(me?.At??camera,Time.Delta*(fight==null?305:520));
+        if(page?.Preview!=null)
+        {
+            FittingCamera();
+            return;
+        }
+        camera=camera.Towards(me?.At??camera,Time.Delta*(fight==null?305:570));
         eye.WorldRotation=new Angles(pitch,yaw,0).ToRotation();
         if(fight!=null)BattleCamera(aiming,moving);
         else eye.WorldPosition=new(camera.X,camera.Y,62);

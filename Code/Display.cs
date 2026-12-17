@@ -10,7 +10,7 @@ public sealed partial class Display : PanelComponent
     internal string Toast="",Hint="",Status="",Events="",Guide="";
     internal Screen Menu;
     Screen shown;
-    Label status,events,guide,hint,toast;
+    Label cross,status,events,guide,hint,toast;
     Panel sheet,radar,dot;
     internal P? Ship;
     const string Type="font-family: Roboto; font-size: 18px; color: #edf6ff; flex-shrink: 0;";
@@ -37,7 +37,7 @@ public sealed partial class Display : PanelComponent
             events=Text(Panel,"",tile+"top: 10%; left: 2%;");
             guide=Text(Panel,"",tile+"top: 3%; right: 2%; color: #ffd397;");
             hint=Text(Panel,"",tile+"bottom: 4%;");
-            Text(Panel,"+","font-size: 22px;");
+            cross=Text(Panel,"+","font-size: 22px;");
             toast=Text(Panel,"","position: absolute; bottom: 12%; color: #ffcb8c; font-size: 22px; font-weight: 700;");
             radar=Panel.AddChild<Panel>();
             radar.Style.Set("position: absolute; bottom: 20%; width: 300px; height: 230px; background-color: #0a172bef; border: 2px solid #7be4ea;");
@@ -49,7 +49,10 @@ public sealed partial class Display : PanelComponent
             sheet=Panel.AddChild<Panel>();
             sheet.Style.Set("position: absolute; width: 660px; max-height: 72%; flex-direction: column; background-color: #0c1929fa; padding: 26px; overflow-y: scroll; pointer-events: all; border-radius: 12px; display: none;");
         }
-        status.Text="0.9    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
+        bool preview=Menu?.Preview!=null;
+        string mode=preview?"display: none;":"display: flex;";
+        cross.Style.Set(mode);status.Style.Set(mode);events.Style.Set(mode);guide.Style.Set(mode);hint.Style.Set(mode);
+        status.Text="0.9.1    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
         radar.Style.Set(Ship==null?"display: none;":"display: flex;");
         if(Ship is P ship)
         {
@@ -62,9 +65,10 @@ public sealed partial class Display : PanelComponent
         sheet.DeleteChildren(true);
         sheet.Style.Set(Menu==null?"display: none;":"display: flex;");
         if(Menu==null)return;
+        sheet.Style.Set(preview?"left: 3%; width: 43%; max-height: 92%;":"left: auto; width: 660px; max-height: 72%;");
         var page=Menu;
         if(shown.Token==1)GarrisonHost.TraceStage("menu.opened");
-        Text(sheet,"РАЙОН ДО УТРА    /    СЛУЖБА  08","font-size: 14px; letter-spacing: 2px; color: #77ebe4;");
+        Text(sheet,"88-Й КОРПУС    /    ФЕНИКС","font-size: 14px; letter-spacing: 2px; color: #77ebe4;");
         Text(sheet,page.Title,"font-size: 28px; font-weight: 700; margin: 10px 0px;");
         Text(sheet,page.Info,"white-space: pre-wrap; color: #c2d2e6; margin-bottom: 12px;");
         TextEntry entry=null;

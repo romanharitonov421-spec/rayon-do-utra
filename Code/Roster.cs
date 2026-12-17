@@ -5,9 +5,12 @@ using System.Linq;
 namespace Rayon;
 
 // Durable state only. Steam IDs never leave the host.
-public sealed class Archive
+public sealed partial class Archive
 {
     public int Version { get; set; } = 8;
+    public int NextSquad {get;set;}=1;
+    public List<Squad> Squads {get;set;}=new();
+    public ServiceBook Service { get; set; }
     public long Revision { get; set; }
     public int Next { get; set; } = 1;
     public Dictionary<string, Soldier> People { get; set; } = new();
@@ -21,14 +24,13 @@ public sealed class Archive
 
     public bool Valid()
     {
-        if (Next<1 || Next==int.MaxValue || Revision<0 || !double.IsFinite(ShiftTime) || ShiftTime<0 || Version!=8 || Lines?.Length!=3 || Stock?.Length!=2 || People==null || Log==null ||
+        if (Service?.Valid()==false || Next<1 || Next==int.MaxValue || Revision<0 || !double.IsFinite(ShiftTime) || ShiftTime<0 || Version!=8 || Lines?.Length!=3 || Stock?.Length!=2 || People==null || Log==null ||
             Officers==null || Issues==null || Lines.Any(n=>n is < -1 or >1) || Stock.Any(n=>n is <0 or >6)) return false;
-        var ids = new HashSet<int>();
-        return People.All(x=>x.Value!=null && x.Value.Valid() && ids.Add(x.Value.Id) && Next>x.Value.Id);
+        return CharactersValid() && Squad.Valid(this);
     }
 }
 
-public sealed class Soldier
+public sealed partial class Soldier
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
@@ -56,14 +58,21 @@ public sealed class Soldier
     // Defaults preserve the 0.8 archive schema and old Steam profiles.
     public int Primary { get; set; }
     public int Rig { get; set; }
+    public List<int> Grants { get; set; } = new();
+    public Outfit Look { get; set; }
+    public Mods Attachments { get; set; }
+    public int Iskra { get; set; }
     public int Defenses { get; set; }
     public string LastDefense { get; set; } = "";
-    public int Rank() => Math.Min(Grade, Rules.Requirements.Count(n=>Flights>=n));
-    public int Xp() => Jobs*25+((Routes&1)+(Routes>>1))*50;
+    public Uniform Uniform()=>new(Look,Face,Suit,Badge,Rig);
+    public int Rank() => Math.Min(Grade, Math.Max(PriorRank,Rules.Requirements.Count(n=>Flights>=n)));
+    public int Xp() => (int)Math.Min(int.MaxValue,PriorXp+Jobs*25L+((Routes&1)+(Routes>>1))*50);
     public int Salary() => Rules.Wages[Rank()]+Rules.Bonuses[Skill[Job]];
     public bool Review() => Rank() is >=4 and <7 && Flights>=Rules.Requirements[Rank()] && Flights>=Retry;
-    public string Tag() => $"RG-{Id:0000}  {Name}";
-    public bool Valid() => Primary is >=0 and <=2 && Rig is >=0 and <=2 && Defenses>=0 && LastDefense!=null && Id>0 && Grade is >=4 and <=7 && Face is >=1 and <=4 && Job is >=0 and <=6 &&
+    public string Tag() => $"{Number()}  {Name}";
+    public bool Valid() => Batch is >=0 and <=9999 && Serial>=0 && PriorRank is >=0 and <=7 && PriorRank<=Grade &&
+        PriorXp>=0 && Spent is >=0 and <=300 && Origin!=null && Origin.Length<=80 && ServiceValid() && ServiceBook.ValidJobs(Grants) && Look.Valid() && (Attachments & ~Mods.All)==0 &&
+        Iskra is >=0 and <=7 && Primary is >=0 and <=2 && Rig is >=0 and <=2 && Defenses>=0 && LastDefense!=null && Id>0 && Grade is >=4 and <=7 && Face is >=1 and <=4 && Job is >=0 and <=6 &&
         Routes is >=0 and <=3 && Flights>=0 && Jobs>=0 && Light is >=0 and <=2 && double.IsFinite(Seconds) && Seconds>=0 && Skill?.Length==7 && Practice?.Length==7 && Skill.All(n=>n is >=0 and <=3) && Balance>=0 &&
         Suit is >=0 and <=2 && Badge is 0 or 3 or 4 or 5 && Ledger!=null && Owned!=null && !string.IsNullOrWhiteSpace(Name);
     public void Post(int amount,string memo,long utc)
@@ -88,9 +97,21 @@ public sealed class Player
     public Quiz Test;
     public Fighter Body;
     public int Id => Record?.Id??0;
+    internal Rules Server;
     public int Job => Record?.Job??0;
+    public bool Trained(int job)=>job>0 && job<Rules.Jobs.Length && Record!=null &&
+        (Job==job || Record.Certified(job) && Server.CanChoose(Record,job));
     public string Tag => Record?.Tag()??"Новобранец";
+    public readonly int[] Radios=new int[3];
+    public readonly List<string> Messages=new();
+    public double NextRadio;
     public void Tell(string message) => Notice=message;
+    public void Listen(string message)
+    {
+        Messages.Insert(0,message);
+        if(Messages.Count>4)Messages.RemoveAt(4);
+        Tell(message);
+    }
 }
 
 public sealed class Requisition
@@ -122,6 +143,7 @@ public sealed partial class Rules
     {
         if (!data.Valid()) throw new ArgumentException("Недопустимое сохранение");
         Data=data; Utc=utc; Dice=new Random(seed);
+        StartService();
     }
     public bool Officer(Player p) => p.Admin || Data.Officers.Contains(p.Account);
     public Player Find(int id) => id>0 ? Online.Values.FirstOrDefault(x=>x.Id==id) : null;
@@ -129,7 +151,7 @@ public sealed partial class Rules
     public Player Join(string account,bool admin=false)
     {
         if (Online.TryGetValue(account,out var known)) return known;
-        var p=new Player {Account=account, Admin=admin};
+        var p=new Player {Account=account, Admin=admin, Server=this};
         if (Data.People.TryGetValue(account,out var person))
         {
             p.Record=person;
@@ -160,13 +182,13 @@ public sealed partial class Rules
         if (Data.Log.Count>12) Data.Log.RemoveAt(Data.Log.Count-1);
         Dirty=true;
     }
-    static bool NameOk(string s) => s.Length is >=3 and <=18 && !s.StartsWith('-') && !s.EndsWith('-') &&
+    internal static bool NameOk(string s) => s.Length is >=3 and <=18 && !s.StartsWith('-') && !s.EndsWith('-') &&
         !s.Contains("--") && s.Any(char.IsLetter) && s.All(c=>c=='-'||char.IsAsciiLetterOrDigit(c)||c is >= 'А' and <= 'я' or 'Ё' or 'ё');
 
     public string Register(Player p,string name,int face)
     {
         if (p.Id>0 || face<1 || face>4 || !NameOk(name)) return "Позывной — 3–18 букв и цифр, допустим дефис.";
-        p.Record=new Soldier{Id=Data.Next++,Name=name,Face=face};
+        p.Record=NewRecord(name,face);
         Data.People.Add(p.Account,p.Record);
         Announce(p.Tag+" заступает на службу");
         return p.Tag;
@@ -230,7 +252,7 @@ public sealed partial class Rules
         {
             if(!Officer(p)||amount is not (25 or 50 or 100)||reason<0||reason>=Reasons.Length) return "Премия недоступна";
             if(s.Day!=Utc/86400){s.Day=Utc/86400;s.Spent=0;}
-            if(s.Spent+amount>300 || Utc-t.Record.LastBonus<900) return "Превышен лимит премий";
+            if(UsedBonus(p)+amount>300 || Utc-Data.Profiles(t.Account).Max(x=>x.LastBonus)<900) return "Превышен лимит премий";
             s.Spent+=amount; t.Record.LastBonus=Utc;
             t.Record.Post(amount,Reasons[reason]+" · "+p.Tag,Utc);
         }
@@ -256,6 +278,7 @@ public sealed partial class Rules
 
     void Reward(Dictionary<int,int> participants,string key,int route=0)
     {
+        SquadReward(participants,key,route);
         int count=participants.Keys.Count(id=>Find(id)!=null);
         foreach(var pair in participants)
         {

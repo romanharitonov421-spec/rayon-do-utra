@@ -8,7 +8,7 @@ public sealed record Flash(int Id,double Time,Effect Kind,Point3 At,int Owner,in
 public sealed class Bolt
 {
     // Owner 0 is hostile. Only the server creates bolts or changes their allegiance.
-    public int Id,Owner,Kind,Power;
+    public int Id,Owner,Kind,Power,Trainee;
     public Point3 At,Velocity;
     public float Travel;
 }
@@ -22,10 +22,10 @@ public sealed partial class Defense
         if(Events.Count>=72)Events.RemoveAt(0);
         Events.Add(new(++nextFx,Clock,kind,at,owner,value));
     }
-    void Launch(int owner,int kind,Point3 start,Point3 velocity,int power)
+    void Launch(int owner,int kind,Point3 start,Point3 velocity,int power,int trainee=0)
     {
         if(Shots.Count>=ShotLimit)return;
-        Shots.Add(new(){Id=++nextBolt,Owner=owner,Kind=kind,At=start,Velocity=velocity,Power=power});
+        Shots.Add(new(){Id=++nextBolt,Owner=owner,Kind=kind,At=start,Velocity=velocity,Power=power,Trainee=trainee});
     }
     public void Reload(Player p)
     {
@@ -34,20 +34,20 @@ public sealed partial class Defense
     public void Ion(Player p)
     {
         var f=p.Body;
-        if(!f.Alive || f.PulseAt>Clock || Finished)return;
+        if(!f.Alive || f.Mounted || f.PulseAt>Clock || Finished)return;
         var source=new Point3(p.Pos,f.Eye);
-        f.PulseAt=Clock+20;
+        f.PulseAt=Clock+(p.Record.Has(Patch.ARC)?15:20);
         FlashAt(Effect.Pulse,source,p.Id);
         foreach(var e in Enemies)
         {
-            if(e.At.Distance(p.Pos)>490||!Deck.Sight(source,e.Center))continue;
+            if(e.Trainee>0 && e.Trainee!=p.Id || e.At.Distance(p.Pos)>490||!Deck.Sight(source,e.Center))continue;
             e.Stunned=Clock+(e.Type==Drone.Warden?1:2.6);
             e.FireAt=0;
             e.Ready=e.Stunned+.35;
             if(Hostile)f.Damage+=e.Shield;
             e.Shield=0;
         }
-        Shots.RemoveAll(b=>b.Owner==0 && (b.At-source).Length()<490 && Deck.Sight(source,b.At));
+        Shots.RemoveAll(b=>b.Owner==0 && (b.Trainee==0||b.Trainee==p.Id) && (b.At-source).Length()<490 && Deck.Sight(source,b.At));
     }
     void Shoot(Player p)
     {
@@ -65,13 +65,15 @@ public sealed partial class Defense
             foreach(var e in Enemies)
             {
                 var diff=e.Center-origin;
-                if(e.Health>0 && diff.Length()<=139+e.Radius && diff.Unit().Dot(face)>.48f &&
+                if(e.Health>0 && (e.Trainee==0||e.Trainee==p.Id) && diff.Length()<=139+e.Radius && diff.Unit().Dot(face)>.48f &&
                    Deck.Sight(origin,e.Center))Damage(p,e,gun.Power,false,e.Center);
             }
             return;
         }
         float cone=gun.Spread*(f.Focus?(gun.Rays>1?.72f:.17f):1);
+        if(f.Weapon==0 && !f.Focus && (f.Installed&Mods.Laser)!=0)cone*=.6f;
         if(f.Crouch)cone*=.68f;
+        if(f.Injury.Shaking)cone*=1.6f;
         if(p.Forward!=0||p.Strafe!=0)cone*=p.Sprint?2.4f:1.55f;
         // A tight first shot; consecutive hot shots bloom in a deterministic spiral.
         for(int i=0;i<gun.Rays;i++)
@@ -92,11 +94,17 @@ public sealed partial class Defense
         damage=Math.Min(e.Health,damage);
         e.Health-=damage;
         if(Hostile)p.Body.Damage+=absorbed+damage;
+        if(e.Type==Drone.Target)Credit(p,1);
         var kind=critical && damage>0?Effect.Critical:Effect.Hit;
         if(e.Health==0)
         {
             if(e.Type==Drone.Target)e.Health=e.MaxHealth;
-            else {p.Body.Kills++;kind=Effect.Kill;}
+            else
+            {
+                if(e.Trainee==p.Id)Credit(p,4);
+                p.Body.Kills++;
+                kind=Effect.Kill;
+            }
         }
         FlashAt(kind,impact,p.Id,absorbed+damage);
     }
@@ -123,7 +131,7 @@ public sealed partial class Defense
         Raider victim=null;
         foreach(var e in Enemies)
         {
-            if(e.Health<=0)continue;
+            if(e.Health<=0 || e.Trainee>0 && e.Trainee!=b.Owner)continue;
             float t=Deck.Sphere(b.At,step,e.Center,e.Radius);
             if(t>=hit)continue;
             hit=t;victim=e;
@@ -150,7 +158,9 @@ public sealed partial class Defense
         {
             var f=p.Body;
             if(!f.Alive||Clock<f.ImmuneUntil)continue;
-            float t=new Barrier(p.Pos,33,33,f.Eye+9).Hit(b.At,step);
+            if(b.Kind==-(int)Drone.Sentry && Stage==Phase.Practice && b.Trainee!=p.Id)continue;
+            float size=f.Mounted?94:33;
+            float t=new Barrier(p.Pos,size,size,f.Eye+9).Hit(b.At,step);
             if(t>=hit)continue;
             hit=t;victim=p;
         }
@@ -158,7 +168,7 @@ public sealed partial class Defense
         AdvanceBolt(b,step*hit);
         if(victim==null)
         {
-            if(reactor==hit)
+            if(reactor==hit && Hostile)
             {
                 Core=Math.Max(0,Core-b.Power);
                 FlashAt(Effect.Core,b.At,0,b.Power);
@@ -167,6 +177,12 @@ public sealed partial class Defense
             return true;
         }
         var body=victim.Body;
+        if(body.Mounted)
+        {
+            if(Hostile)DamageCraft(victim,b.Power,b.At);
+            else FlashAt(Effect.Impact,b.At);
+            return true;
+        }
         var face=Point3.Aim(victim.Yaw,body.Pitch);
         if(body.Weapon==Armory.Blade && body.Focus && body.Shield>=7 &&
             body.NextShot<=Clock && face.Dot(b.Velocity.Unit())<-.5f)
@@ -179,7 +195,14 @@ public sealed partial class Defense
             FlashAt(Effect.Deflect,b.At,victim.Id);
             return false;
         }
-        body.Hit(b.Power,Clock,Armory.Rigs[victim.Record.Rig]);
+        if(Stage==Phase.Practice && b.Trainee>0)
+        {
+            FlashAt(Effect.Hurt,b.At,victim.Id,0);
+            victim.Tell("Дроид попал • уйдите с линии огня");
+            return true;
+        }
+        var zone=Wounds.Locate(victim.Pos,victim.Yaw,body.Eye+9,b.At);
+        body.Hit(b.Power,Clock,Armory.Rigs[victim.Record.Rig],zone);
         FlashAt(body.Alive?Effect.Hurt:Effect.Down,b.At-b.Velocity.Unit()*180,victim.Id,b.Power);
         return true;
     }

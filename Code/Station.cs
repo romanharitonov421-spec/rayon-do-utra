@@ -126,12 +126,14 @@ public static class Station
         Box(0,1960,0.6f,1900,1180,0.4f,"334756");
         Box(320,2200,1,160,160,1,"42958A");
         Ports.AddRange(new Port[]{
+            new("wardrobe",new(707,288),"Примерочная • 88-й корпус",0,"wardrobe"),
+            new("cadet",new(714,-180),"Терминал курса «Искра»",0,"cadet"),
             new("armory",new(529,236),"Арсенал • B",0,"armory"),
             new("launch",new(540,154),"Последний вылет"),new("power",new(470,24),"Щиток · Shift подать питание"),
             new("radio",new(-490,105),"Радио Миро"),new("dock",new(620,0),"Док • сдача груза",0,"pad"),
             new("load",new(-480,-124),"Погрузка",0,"pad"),new("go",new(-450,-254),"Пуск платформы"),
             new("store",new(-856,0),"Снабжение • F4"),new("desk",new(0,1470),"Рейс 17 · Штаб"),
-            new("base",new(1070,170),"ГАРНИЗОН 08 • вход прямо →",0,"sign")
+            new("base",new(1070,170),"88-Й КОРПУС • вход прямо →",0,"sign")
         });
     }
     public static bool Blocked(P p) => Math.Abs(p.X-600)>3250 || Math.Abs(p.Y-300)>2800 ||
@@ -147,9 +149,9 @@ public sealed partial class Rules
         if(Officer(p)) return true;
         var s=p.Record;
         return room switch {
-            4=>s.Rank()>=3 || p.Job==1,
-            5=>s.Rank()>=4 || p.Quartermaster || p.Job==4 && s.Skill[4]>0,
-            6=>s.Rank()>=6 || p.Job==6 && s.Skill[6]>0,
+            4=>s.Rank()>=3 || p.Trained(1),
+            5=>s.Rank()>=4 || p.Quartermaster || p.Trained(4) && s.Skill[4]>0,
+            6=>s.Rank()>=6 || p.Trained(6) && s.Skill[6]>0,
             _=>true
         };
     }
@@ -193,7 +195,7 @@ public sealed partial class Rules
                 return "Отправление через "+Math.Ceiling(p.Trip-Now)+" с";
             case 2: return "@academy";
             case 3:
-                if(p.Job!=2)return "Комплект для медика";
+                if(!p.Trained(2))return "Комплект для медика";
                 p.Prepared=true; return "Следующая стабилизация — 1,5 с";
             case 4:
                 if(!Blackout||Data.Stock[1]<=Reserved(1))return "Питание в норме или нет деталей";

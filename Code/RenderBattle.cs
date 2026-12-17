@@ -67,7 +67,8 @@ internal sealed partial class Client
     float received,zoom,recoil,stride,cutAt=-1;
     string warning="";
     float warningUntil;
-    bool lockFire;
+    readonly Scanner tactical=new();
+    bool external,lockFire;
     Controls lastKeys;
 
     void BuildRoom()
@@ -96,6 +97,7 @@ internal sealed partial class Client
         deckRoot=null; machines=viewModel=null;
         previous=fight=null;
         suit=hud.Suit=null;
+        hud.Vehicle=null;
         zoom=recoil=stride=0;seen=0;weapon=-1;eye.FieldOfView=85;
         warning="";lastKeys=Controls.None;
         hud.ClearFeedback();
@@ -105,9 +107,12 @@ internal sealed partial class Client
     {
         if(fight!=null && frame.Clock<fight.Clock)ClearBattle();
         if(deckRoot==null)BuildRoom();
+        tactical.Scan(frame,world.Crew,id,me.At,yaw);
+        hud.UpdateScanner(tactical);
         previous=fight;
         fight=frame;
         suit=hud.Suit=state;
+        hud.Vehicle=frame.Craft.Driver==id?frame.Craft:null;
         received=Time.Now;
         if(weapon!=suit.Weapon){weapon=suit.Weapon;cutAt=-1;recoil=0;}
         if(previous==null || previous.Stage==Phase.Practice && frame.Stage!=Phase.Practice)
@@ -153,12 +158,13 @@ internal sealed partial class Client
                 Label(q.At,42,"+  "+q.Tag,Orange);
                 continue;
             }
-            var tint=ally.Rig==2?"#50607A":ally.Rig==1?"#4199AC":"#9AB8D5";
+            if(q.Id==frame.Craft.Driver)
+            {
+                Label(q.At,103,q.Tag+"  /  Вихрь",Aqua);
+                continue;
+            }
             float z=ally.Crouch?33:62;
-            if(!ally.Crouch)Person(q.At,q.Yaw,q.Face,q.Suit,q.Badge);
-            else Box(q.At,z,18,18,16,White,q.Yaw,true);
-            Box(q.At,z-19,21,32,27,tint,q.Yaw);
-            Box(q.At,z-11,23,34,3,Aqua,q.Yaw);
+            DrawUniform(q,ally.Crouch);
             var front=P.Heading(q.Yaw);
             if(ally.Weapon==Armory.Blade)
                 Box(q.At+front*25,z+5,4,4,62,Aqua,q.Yaw);
@@ -166,8 +172,11 @@ internal sealed partial class Client
                 Box(q.At+front*19,z-9,38,5,6,Dark,q.Yaw);
             if(Deck.Sight(new(me.At,62),new(q.At,z)))Label(q.At,z+27,q.Tag+"  "+ally.Health,Aqua);
         }
+        if(frame.Craft.Driver==0)
+            Label(frame.Craft.At,102,frame.Craft.Hull==0?"ПОДБИТ":"F   ВИХРЬ   "+frame.Craft.Hull,Orange);
         foreach(var e in frame.Drones)
         {
+            if(e.Trainee>0 && e.Trainee!=id)continue;
             if(!Deck.Sight(new(me.At,suit.Crouch?33:62),e.At))continue;
             var spec=Raider.Types[(int)e.Type];
             var title=spec.Name+(e.Shield>0?"  ◇"+e.Shield:"")+"  "+e.Life+"%";
@@ -176,10 +185,12 @@ internal sealed partial class Client
         }
         foreach(var station in Deck.Stations)Label(station,54,"+   Снабжение",Aqua);
         Label(Deck.Reactor.Flat(),161,"РЕАКТОР   "+frame.Core,frame.Core<140?Orange:Aqua);
-        var nearest=frame.Drones.OrderBy(e=>me.At.Distance(e.At.Flat())).FirstOrDefault();
+        var nearest=frame.Drones.Where(e=>e.Trainee==0||e.Trainee==id).OrderBy(e=>me.At.Distance(e.At.Flat())).FirstOrDefault();
         hud.Guide=nearest==null?"":Direction(new Port("enemy",nearest.At.Flat(),Raider.Types[(int)nearest.Type].Name));
         hud.Status="Нулевой шлюз   /   "+frame.Team.Length+" в отряде";
-        hud.Events=CombatStatus(frame);
+        hud.Events=CombatStatus(frame)+(frame.Stage==Phase.Practice?"\nИскра  /  "+Terminal.Course(state.Iskra):"");
+        if(state.Injury.Length>0)hud.Events+="\n"+state.Injury+"   /   Z медпакет ×"+state.Kits;
+        if(state.Jet>=0)hud.Events+=state.Jet>0?$"\nРанец   /   {state.Jet:0.0} с":"\nПробел   /   Рывок";
     }
     static string CombatStatus(CombatFrame frame)
     {
@@ -198,41 +209,65 @@ internal sealed partial class Client
     {
         if(fight.Stage is Phase.Victory or Phase.Defeat)return $"Урон {suit.Damage}    •    целей {suit.Kills}    •    спасено {suit.Revives}    /    B на базу";
         if(suit.Health<=0)return suit.Respawn>0?$"Ранение   /   возврат через {Math.Ceiling(suit.Respawn)} с":"Ждите медика   •   B эвакуация";
+        if(fight.Craft.Driver==id)
+            return fight.Craft.Lock>0?$"Охлаждение   /   {fight.Craft.Lock:0.0} с":"Вихрь   /   ЛКМ огонь   Shift форсаж   F выйти";
         if(suit.Support!=0)
         {
             if(suit.Support==-1 && suit.Supply>0)return $"Снабжение через {Math.Ceiling(suit.Supply)} с";
-            return "Удерживайте E   /   "+(suit.Support switch {-1=>"Снабжение",-2=>"Ремонт реактора",_=>"Поднять союзника"})+$"   {suit.Progress*100:0}%";
+            return "Удерживайте E   /   "+(suit.Support switch {-1=>"Снабжение",-2=>"Ремонт реактора",_=>fight.Team.Any(x=>x.Id==suit.Support&&x.Health>0)?"Лечение союзника":"Поднять союзника"})+$"   {suit.Progress*100:0}%";
         }
         if(suit.Guard)return suit.Shield>=7?"Отражение   /   7 щита за выстрел":"Щит разряжен";
         if(suit.Weapon==Armory.Blade)return "ЛКМ   Удар    /    ПКМ   Отражение    /    1   Основное";
         if(suit.Lock>0)return $"Перегрев   /   {suit.Lock:0.0} с";
         if(suit.Reload>0)return $"Замена батареи   /   {suit.Reload:0.0} с";
         if(suit.Ammo==0 && suit.Reserve==0 && suit.Weapon<3)return "Нет батарей    /    2   Запасной бластер";
+        if(fight.Craft.Driver==0 && fight.Craft.Hull>0 && me.At.Distance(fight.Craft.At)<=145)
+            return "F   Вихрь    /    R   Батарея    /    B   Арсенал";
         return "1–3   Оружие     R   Батарея     Q   Импульс     B   Арсенал";
     }
     void BattleCamera(bool aiming,bool moving)
     {
         float dt=Time.Delta;
-        var eyes=new Point3(camera,suit.Health<=0?20:suit.Crouch?33:62);
+        bool driving=fight.Craft.Driver==id;
+        var eyes=new Point3(camera,suit.Health<=0?20:driving?78:suit.Crouch?33:62);
         eye.WorldPosition=Vec(eyes);
-        zoom=Math.Clamp(zoom+dt*(aiming&&suit.Weapon!=Armory.Blade&&suit.Health>0?7:-9),0,1);
-        eye.FieldOfView=85-zoom*(suit.Weapon==1?50:23);
+        zoom=Math.Clamp(zoom+dt*(aiming&&(driving||suit.Weapon!=Armory.Blade)&&suit.Health>0?7:-9),0,1);
+        float fov=driving?62:Armory.AimFov(suit.Weapon,suit.Installed);
+        eye.FieldOfView=85-zoom*(85-fov);
+        bool scope=fov<=40&&zoom>.78f;
         if(moving)stride+=dt*11;
         recoil=Math.Max(0,recoil-dt*7);
         float spacing=previous==null?0:(float)(fight.Clock-previous.Clock);
         float blend=spacing<=0?1:Math.Clamp((Time.Now-received)/spacing,0,1);
-        art.BuildMachines(fight,previous,blend,id);
+        bool outside=external&&!aiming&&zoom<.05f&&suit.Health>0;
+        if(outside)
+        {
+            var rig=Scanner.Shoulder(eyes,yaw,pitch,driving);
+            if((rig.Origin-eyes).Length()>44)
+            {
+                eye.WorldPosition=Vec(rig.Origin);
+                eye.WorldRotation=Rotation.LookAt(Vec(rig.Forward),Vec(rig.Up));
+            }
+            else outside=false;
+        }
+        art.BuildMachines(fight,previous,blend,id,outside);
+        if(outside&&!driving)
+        {
+            art.AddUniform(me.Garb,new(camera,0),yaw,suit.Crouch,moving?MathF.Sin(stride):0);
+            art.AddHeldWeapon(eyes,yaw,pitch,suit.Weapon);
+        }
         machines.Paint(art.Parts);
         art.Parts.Clear();
-        if(suit.Health>0 && fight.Stage is not (Phase.Victory or Phase.Defeat) && !(suit.Weapon==1&&zoom>.78f))
+        if(!outside&&driving)art.BuildCockpit(eyes,yaw,pitch,fight.Craft.Heat,recoil);
+        else if(!outside&&suit.Health>0 && fight.Stage is not (Phase.Victory or Phase.Defeat) && !scope)
         {
-            float reload=suit.Reload>0?suit.Reload/Armory.Weapons[suit.Weapon].Reload:0;
+            float reload=suit.Reload>0?suit.Reload/Armory.Configure(suit.Weapon,suit.Installed).Reload:0;
             art.BuildGun(suit.Weapon,suit.Rig,eyes,yaw,pitch,zoom,recoil,reload,stride,
-                Math.Clamp((Time.Now-cutAt)/.49f,0,1),suit.Guard,suit.Lock>0);
+                Math.Clamp((Time.Now-cutAt)/.49f,0,1),suit.Guard,suit.Lock>0,suit.Installed);
         }
         viewModel.Paint(art.Parts);
         hud.Hint=CombatHint();
-        hud.Scoped=suit.Weapon==1&&zoom>.78f;
+        hud.Scoped=scope;
         hud.Warning=Time.Now<warningUntil?warning:"";
     }
 }

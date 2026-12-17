@@ -60,12 +60,14 @@ public sealed partial class Defense
     }
     public void Remove(Player p)
     {
+        if(p.Body.Mounted)Disembark(p);
+        Enemies.RemoveAll(e=>e.Trainee==p.Id);
         p.Pos=p.Body.Home;
         p.Room=p.Body.HomeRoom;
         p.Body=null;
         ResetMotion(p);
         Team.Remove(p);
-        Shots.RemoveAll(b=>b.Owner==p.Id);
+        Shots.RemoveAll(b=>b.Owner==p.Id || b.Trainee==p.Id);
     }
     public void Begin(bool blackout,int line)
     {
@@ -74,6 +76,7 @@ public sealed partial class Defense
         Deadline=Clock+217;
         Capacity=Core=blackout?340:400+Math.Max(0,line)*70;
         Enemies.Clear(); Shots.Clear(); Events.Clear();
+        Craft=new Skiff();
         for(int i=0;i<Team.Count;i++)
         {
             var p=Team[i];
@@ -98,10 +101,11 @@ public sealed partial class Defense
         else if(Wave==2)
         {
             Spawn(Drone.Bulwark,new(6910,0));
+            Spawn(Drone.Sentry,new(6650,-66));
             foreach(int side in new[]{1,-1})
             {
                 Spawn(Drone.Lancer,new(7190,side*610));
-                Spawn(Drone.Wasp,new(7040,side*220));
+                if(side>0)Spawn(Drone.Wasp,new(7040,side*220));
             }
         }
         else
@@ -145,7 +149,14 @@ public sealed partial class Defense
                 }
                 continue;
             }
+            bool loading=f.ReloadUntil>0;
             f.Service(dt,Clock,Armory.Rigs[p.Record.Rig]);
+            if(loading && f.ReloadUntil==0)Credit(p,2);
+            if(f.Mounted)
+            {
+                DriveCraft(p,dt);
+                continue;
+            }
             MoveFighter(p,dt);
             bool busy=UseSupport(p,dt);
             if(!busy && (f.Tap || (f.Buttons&Controls.Fire)!=0))Shoot(p);
@@ -154,6 +165,7 @@ public sealed partial class Defense
         if(Stage==Phase.Practice && movingTarget.Stunned<=Clock)
             movingTarget.At=new(6920,240+93*MathF.Sin((float)Clock*1.35f));
         if(Hostile)Think(dt);
+        if(Stage==Phase.Practice)TrainingTick(dt);
         SimulateShots(dt);
         Enemies.RemoveAll(e=>e.Health<=0);
         if(!Running)return;
@@ -170,8 +182,8 @@ public sealed partial class Defense
         {
             if(q.Body.Alive)
             {
-                var w=Armory.Weapons[q.Record.Primary];
-                q.Body.Reserve=Math.Min(w.Reserve,q.Body.Reserve+w.Capacity);
+                var w=q.Body.Primary;
+                q.Body.Reserve=Math.Min(q.Body.MaxReserve,q.Body.Reserve+w.Capacity);
             }
             q.Tell("Передышка • пополните броню у бирюзовых станций");
         }
@@ -190,7 +202,11 @@ public sealed partial class Defense
         var front=P.Heading(p.Yaw);
         var dir=(front*p.Forward+new P(front.Y,-front.X)*p.Strafe).Unit();
         float speed=Armory.Rigs[p.Record.Rig].Speed*(f.Crouch?114:f.Focus?148:p.Sprint?335:227);
-        p.Pos=Deck.Move(p.Pos,dir*(speed*dt),16);
+        if(f.Injury.Limp)speed*=.72f;
+        var step=Clock<f.BurstUntil?f.BurstDirection*(710*dt):dir*(speed*dt);
+        var next=Deck.Move(p.Pos,step,16);
+        // Keep boots outside the hovercraft, but let a player move out of an overlap.
+        if(next.Distance(Craft.At)>=Skiff.Radius+16 || next.Distance(Craft.At)>=p.Pos.Distance(Craft.At))p.Pos=next;
     }
 
     Player Fallen(Player helper)
@@ -203,8 +219,8 @@ public sealed partial class Defense
     // A positive number denotes a teammate. Negative numbers are stations and the core.
     public int SupportTarget(Player p)
     {
-        if(!p.Body.Alive||Finished)return 0;
-        var friend=Fallen(p);
+        if(!p.Body.Alive||p.Body.Mounted||Finished)return 0;
+        var friend=Fallen(p)??Patient(p);
         if(friend!=null)return friend.Id;
         if(p.Body.Patch && Core<Capacity && p.Pos.Distance(Deck.Reactor.Flat())<138)return -2;
         foreach(var pad in Deck.Stations)if(p.Pos.Distance(pad)<100)return -1;
@@ -216,15 +232,26 @@ public sealed partial class Defense
         int target=p.Held?SupportTarget(p):0;
         if(f.WorkingOn!=target){f.WorkingOn=target;f.Progress=0;}
         if(target==0 || target==-1 && Clock<f.SupplyAt)return false;
-        float duration=target>0?(p.Job==2?1.2f:2.6f):target==-2?(p.Job==1?1.35f:2.8f):1.35f;
+        float duration=target>0?(p.Trained(2)?1.2f:2.6f):target==-2?(p.Trained(1)?1.35f:2.8f):1.35f;
         f.Progress+=dt/duration;
         if(f.Progress<1)return true;
         f.Progress=0;f.WorkingOn=0;
         if(target>0)
         {
-            var q=Fallen(p);
+            var q=Fallen(p)??Patient(p);
             if(q==null||q.Id!=target)return true;
-            q.Body.Health=p.Job==2?100:64;
+            if(q.Body.Alive)
+            {
+                f.Kits--;
+                f.Assists++;
+                int points=q.Body.Treat(55);
+                FlashAt(Effect.Rescue,new(q.Pos,44),p.Id);
+                q.Tell("Лечение • +"+points+" ОЗ • "+p.Tag);
+                p.Tell("Помощь оказана • "+q.Tag);
+                return true;
+            }
+            q.Body.Injury.Clear();
+            q.Body.Health=p.Trained(2)?100:64;
             q.Body.ImmuneUntil=Clock+2;
             FlashAt(Effect.Rescue,new(q.Pos,44),p.Id);
             q.Tell("Вас подняли • "+p.Tag);
@@ -232,13 +259,13 @@ public sealed partial class Defense
         }
         else if(target==-2)
         {
-            Core=Math.Min(Capacity,Core+(p.Job==1?145:90));
+            Core=Math.Min(Capacity,Core+(p.Trained(1)?145:90));
             f.Patch=false; f.Repairs++; p.Tell("Реактор восстановлен");
         }
         else
         {
             f.Fill(p.Record);
-            f.SupplyAt=Clock+(p.Job==4?16:24);
+            f.SupplyAt=Clock+(p.Trained(4)?16:24);
             p.Tell("Здоровье, броня и батареи восстановлены");
         }
         return true;
@@ -251,6 +278,16 @@ public sealed partial class Rules
     public double RaidAt {get;private set;}
     public IEnumerable<Player> OnBase=>Crew.Where(q=>q.Body==null);
     public bool Editable(Player p)=>p.Body==null || Battle.Stage==Phase.Practice;
+    void Refit(Player p)
+    {
+        if(p.Body!=null)
+        {
+            var body=p.Body;
+            Battle.Shots.RemoveAll(b=>b.Owner==p.Id);
+            p.Body=new Fighter(p.Record){Spawn=body.Spawn, Home=body.Home, HomeRoom=body.HomeRoom};
+        }
+        Dirty=true;
+    }
     string Arm(Player p,string op,int id)
     {
         var s=p.Record;
@@ -262,15 +299,9 @@ public sealed partial class Rules
         }
         if(op is "primary" or "rig")
         {
-            if(!Editable(p)||id<0||id>=3)return "Смена комплекта недоступна";
+            if(!Editable(p)||p.Body?.Mounted==true||id<0||id>=3)return "Смена комплекта недоступна";
             if(op=="primary")s.Primary=id;else s.Rig=id;
-            if(p.Body!=null)
-            {
-                var body=p.Body;
-                Battle.Shots.RemoveAll(b=>b.Owner==p.Id);
-                p.Body=new Fighter(s){Spawn=body.Spawn, Home=body.Home, HomeRoom=body.HomeRoom};
-            }
-            Dirty=true;
+            Refit(p);
             return "Комплект сохранён";
         }
         if(p.Test!=null||p.Trip!=0||p.Tool!=0||Carrying(p)||Flight?.Solo==p.Id||
@@ -307,6 +338,7 @@ public sealed partial class Rules
         if(battle==null)return;
         bool resolved=battle.Finished;
         battle.Tick(dt);
+        if(battle.CourseChanged){Dirty=true;battle.CourseChanged=false;}
         if(!battle.Finished)return;
         if(!resolved)
         {
@@ -317,7 +349,7 @@ public sealed partial class Rules
             {
                 var f=p.Body;
                 kills+=f.Kills;
-                if(f.Damage>0 || f.Revives>0 || f.Repairs>0)victors[p.Id]=p.Job;
+                if(f.Damage>0 || f.Revives>0 || f.Repairs>0 || f.Assists>0)victors[p.Id]=p.Job;
             }
             if(won && victors.Count>0)
             {

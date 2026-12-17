@@ -14,7 +14,7 @@ public sealed class Quiz
 
 public sealed partial class Rules
 {
-    public static readonly string[] Jobs=["Без профессии","Инженер","Медик","Разведчик","Снабженец","Пилот","Командир"];
+    public static readonly string[] Jobs=["Штурмовик","Инженер","Медик","Разведчик","Снабженец","Пилот","Командир"];
     public static readonly string[] Grades=["Стажёр","Специалист","Эксперт","Мастер"];
     public static readonly int[] Goals=[2,5,9];
     static readonly string[] Tasks=["","Баланс сети","Очередь эвакуации","Чужой маяк","Комплектация заказа","Курс шаттла","Распределение постов"];
@@ -91,8 +91,9 @@ public sealed partial class Rules
             Dirty=true;
             return t.Exam?"Новая квалификация · "+Grades[s.Skill[j]]:"Практика завершена";
         }
-        if(verb=="job" && a is >=1 and <=6)
+        if(verb=="job" && a is >=0 and <=6)
         {
+            if(!CanChoose(s,a))return "Должность по списку • обратитесь к командованию";
             if(p.Tool!=0 || Carrying(p)) return "Завершите работу с инструментом или грузом";
             p.Hits=p.Target=0; s.Job=a; Dirty=true; return Jobs[a];
         }
