@@ -1,0 +1,41 @@
+{
+  "__guid": "c77bdccb-088d-416f-950f-14ce67452b68",
+  "GameObjects": [
+    {
+      "__guid": "0e6a71ad-da52-4fd6-b318-b9972d35150e",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "Venator • осмотр формы 0.9.2",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Tags": "",
+      "Enabled": true,
+      "NetworkMode": 0,
+      "NetworkFlags": 0,
+      "NetworkOrphaned": 0,
+      "NetworkTransmit": false,
+      "OwnerTransfer": 1,
+      "Components": [
+        {
+          "__type": "Rayon.VenatorTest",
+          "__guid": "a59bc7bc-96f4-4cec-af45-78d2df9979dc",
+          "__enabled": true,
+          "Flags": 0,
+          "__version": 1
+        }
+      ],
+      "Children": []
+    }
+  ],
+  "SceneProperties": {
+    "NetworkInterpolation": true,
+    "PhysicsMode": "Physics3D",
+    "TimeScale": 1,
+    "WantsSystemScene": false,
+    "Metadata": {}
+  },
+  "ResourceVersion": 3,
+  "__references": [],
+  "__version": 3
+}
