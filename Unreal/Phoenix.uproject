@@ -1,0 +1,13 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.6",
+    "Category": "Games",
+    "Description": "Феникс · ходовые испытания 88-го корпуса",
+    "Modules": [
+        { "Name": "Phoenix", "Type": "Runtime", "LoadingPhase": "Default" }
+    ],
+    "Plugins": [
+        { "Name": "glTFRuntime", "Enabled": true },
+        { "Name": "ProceduralMeshComponent", "Enabled": true }
+    ]
+}
