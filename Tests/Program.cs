@@ -142,3 +142,4 @@ UniformChecks.Run();
 CloneChecks.Run();
 ShipChecks.Run();
 WalkChecks.Run();
+MapChecks.Run();

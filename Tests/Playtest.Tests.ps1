@@ -19,6 +19,7 @@ Error CS1234 C:\Users\ExampleUser\Rayon\Code\Host.cs(12,3) 76561199999999999 192
 [RDU093] scene.started
 [RDU093] ship.ready
 [RDU094] walk.ready
+[RDU095] map.open
 [RDU092] venator.loaded
 [RDU092] venator.props
 [RDU092] venator.ready
@@ -38,7 +39,7 @@ Exception token=leave_out
     $out=Get-Content -LiteralPath $files[0].FullName -Raw -Encoding UTF8
     if ($out -match 'old_session_only|ExampleUser|765611|192\.168|example.org|leave_out') {throw 'privacy'}
     if ($out -notmatch 'venator.ready' -or $out -notmatch 'venator.props') {throw 'missing map stages'}
-    foreach ($stage in @('walk.ready','ship.ready','clones.indexed','clones.loaded','clones.failed','clones.ready')) {
+    foreach ($stage in @('map.open','walk.ready','ship.ready','clones.indexed','clones.loaded','clones.failed','clones.ready')) {
         if (!$out.Contains($stage)) {throw 'missing clone stages'}
     }
     if ($out -notmatch 'training.droid' -or $out -notmatch 'vehicle.enter') {throw 'missing server stages'}
