@@ -1,0 +1,41 @@
+{
+  "__guid": "0c58e2b3-7639-4f6c-84e8-254b727ec378",
+  "GameObjects": [
+    {
+      "__guid": "67766aca-d257-4991-bef8-875ad2d21e12",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "Феникс • выставочный зал",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Tags": "",
+      "Enabled": true,
+      "NetworkMode": 0,
+      "NetworkFlags": 0,
+      "NetworkOrphaned": 0,
+      "NetworkTransmit": false,
+      "OwnerTransfer": 1,
+      "Components": [
+        {
+          "__type": "Rayon.FleetGallery",
+          "__guid": "97acdcc5-5694-4010-ad87-69b69fec0c9d",
+          "__enabled": true,
+          "Flags": 0,
+          "__version": 1
+        }
+      ],
+      "Children": []
+    }
+  ],
+  "SceneProperties": {
+    "NetworkInterpolation": true,
+    "PhysicsMode": "Physics3D",
+    "TimeScale": 1,
+    "WantsSystemScene": false,
+    "Metadata": {}
+  },
+  "ResourceVersion": 3,
+  "__references": [],
+  "__version": 3
+}

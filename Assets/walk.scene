@@ -3,7 +3,7 @@
   "GameObjects": [
     {
       "__guid": "fba62bd0-99f6-4615-9618-684747344d96", "__version": 2, "Flags": 0,
-      "Name": "Venator 0.9.5", "Position": "0,0,0", "Rotation": "0,0,0,1", "Scale": "1,1,1",
+      "Name": "Venator 1.0 RC1", "Position": "0,0,0", "Rotation": "0,0,0,1", "Scale": "1,1,1",
       "Tags": "", "Enabled": true, "NetworkMode": 1, "NetworkFlags": 0,
       "NetworkOrphaned": 0, "NetworkTransmit": true, "OwnerTransfer": 1,
       "Components": [
