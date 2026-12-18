@@ -11,8 +11,11 @@ namespace Rayon;
 
 public sealed class GarrisonHost : Component, Component.INetworkListener
 {
+    [Property] public bool FreeWalk {get;set;}
+    internal Transit Navigation=>game?.TravelDeck;
+    [Property] public bool Venator {get;set;}
     // Fixed markers only. Never emit account IDs, player input or save data.
-    internal static void TraceStage(string stage)=>Log.Info("[RDU092] "+stage);
+    internal static void TraceStage(string stage)=>Log.Info("[RDU094] "+stage);
     sealed class Session
     {
         public Player User;
@@ -41,6 +44,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     protected override async Task OnLoad()
     {
         if(Scene.IsEditor)return;
+        if(FreeWalk && Application.IsDedicatedServer)throw new InvalidOperationException("Для обхода Venator нужен хост в редакторе.");
         TraceStage("scene.loading");
         if(!Networking.IsActive && Networking.IsHost)
         {
@@ -64,7 +68,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         }
         if(best==null && Slots.Any(disk.FileExists))throw new InvalidOperationException("Нет читаемой копии гарнизона. Запись остановлена.");
         TraceStage(best==null?"archive.new":"archive.loaded");
-        game=new Rules(best??new Archive(),Utc(),(int)(Utc()%int.MaxValue));
+        game=new Rules(best??new Archive(),Utc(),(int)(Utc()%int.MaxValue)){OnShip=Venator,TravelDeck=FreeWalk?new Transit():null};
         if(disk.FileExists("officers.json"))
         {
             var ids=Json.Deserialize<List<string>>(disk.ReadAllText("officers.json"));
@@ -93,7 +97,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             supportFile=null;
             valid=false;
         }
-        if(!valid)Log.Warning("[RDU092] supporters.invalid • Проверьте supporters.json");
+        if(!valid)Log.Warning("[RDU094] supporters.invalid • Проверьте supporters.json");
         foreach(var pair in clients)
         {
             var session=pair.Value;
@@ -164,6 +168,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     {
         if(Scene.IsEditor)return;
         client?.Update();
+        if(client!=null && Venator && !client.Ready)return;
         if(game==null||!Networking.IsHost)return;
         if(Time.Now>=supportAt)ReadSupporters();
         if(Application.IsDedicatedServer && Time.Now>=heartbeat)

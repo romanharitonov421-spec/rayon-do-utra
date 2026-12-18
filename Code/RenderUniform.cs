@@ -36,7 +36,7 @@ internal sealed partial class Client
             catch(Exception ex)
             {
                 mountMessage="Не удалось подключить Workshop";
-                Log.Warning("[RDU092] clones.mount • "+ex.GetType().Name);
+                Log.Warning("[RDU094] clones.mount • "+ex.GetType().Name);
             }
             finally {mounting=false;}
         }
@@ -82,10 +82,10 @@ internal sealed partial class Client
         var m=uniformsByModel[o.Model];
         r.Enabled=true;
         r.Model=m;
-        r.WorldRotation=new Angles(0,yaw,0).ToRotation();
+        r.LocalRotation=new Angles(0,yaw,0).ToRotation();
         float k=71/m.Bounds.Size.z;
-        r.WorldScale=new(k,k,k);
-        r.WorldPosition=Vec(foot)-r.WorldRotation*new Vector3(m.Bounds.Center.x,m.Bounds.Center.y,m.Bounds.Mins.z)*k;
+        r.LocalScale=new(k,k,k);
+        r.LocalPosition=Vec(foot)-r.LocalRotation*new Vector3(m.Bounds.Center.x,m.Bounds.Center.y,m.Bounds.Mins.z)*k;
         for(int i=0;i<Socket.Length;i++)r.SetBodyGroup(Socket[i],o.Value(i+1));
     }
     string DisplayTag(Actor q)
@@ -93,11 +93,11 @@ internal sealed partial class Client
         if(!clones.Enabled||q.Garb.Rank<=0||q.Garb.Rank>=Rules.Ranks.Length)return q.Tag;
         return Rules.Ranks[q.Garb.Rank]+" · "+q.Tag;
     }
-    void DrawUniform(Actor q,bool crouch)
+    void DrawUniform(Actor q,bool crouch,float z=0)
     {
         float distance=camera.Distance(q.At);
         if(distance>1800)return;
-        var foot=new Point3(q.At,0);
+        var foot=new Point3(q.At,z);
         if(clones.Enabled)
         {
             if(cloneCount==cloneCrew.Count)cloneCrew.Add(new CloneView());
@@ -148,9 +148,9 @@ internal sealed partial class Client
     }
     void FittingCamera()
     {
-        eye.WorldRotation=Rotation.Identity;
+        eye.LocalRotation=Rotation.Identity;
         eye.FieldOfView=63;
-        eye.WorldPosition=Vec(Plinth+new Point3(-148,41,38));
+        eye.LocalPosition=Vec(Plinth+new Point3(-148,41,38));
         eye.BackgroundColor="#091727";
     }
 }

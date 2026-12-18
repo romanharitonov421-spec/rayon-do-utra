@@ -167,9 +167,13 @@ public sealed partial class Rules
         p.Pos=new(Station.X(p.Room),0); p.Room=0; p.Yaw=180;
         p.Trip=0;p.Hits=p.Target=0;
     }
+    public bool OnShip { get; init; }
+    bool CanWalk(Player p,P target)=> (!OnShip || ShipLayout.Contains(p.Room,target) &&
+        (p.Room!=0 || !Station.Inside(target) || !Carrying(p) && p.Tool==0)) && !Station.Blocked(target);
     void Walk(Player p,float dt)
     {
         if(p.Body!=null)return;
+        if(TravelDeck!=null){TravelDeck.Walk(this,p,dt);return;}
         if(p.Room!=0 && !Access(p,p.Room)) { Exit(p); p.Tell("Допуск отозван"); }
         if(p.Trip>0 && Now>=p.Trip)
         {
@@ -180,8 +184,8 @@ public sealed partial class Rules
         var direction=(f*p.Forward+new P(f.Y,-f.X)*p.Strafe).Unit();
         var speed=p.Sprint?(p.Profile==1?246:p.Profile==2?214:226):156;
         var delta=direction*(dt*speed*(Carrying(p)?p.Profile==2?1f:p.Profile==1?.8f:.9f:1f));
-        var x=p.Pos+new P(delta.X,0); if(!Station.Blocked(x))p.Pos=x;
-        var y=p.Pos+new P(0,delta.Y); if(!Station.Blocked(y))p.Pos=y;
+        var x=p.Pos+new P(delta.X,0); if(CanWalk(p,x))p.Pos=x;
+        var y=p.Pos+new P(0,delta.Y); if(CanWalk(p,y))p.Pos=y;
         if(Cargo(p)!=null && p.Pos.Distance(new(0,296))<78 && Flight.Route==2) Cargo(p).Checked=true;
     }
     string PanelUse(Player p,int pad,bool alt)

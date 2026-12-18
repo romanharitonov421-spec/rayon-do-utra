@@ -17,6 +17,7 @@ public sealed partial class Rules
         int shift=Shift;
         Now+=dt;Data.ShiftTime+=dt;
         if(shift!=Shift)Announce(Shifts[Shift]+" • "+Alert);
+        TravelDeck?.Tick(this,dt);
         SweepRadios();
         Requests.RemoveAll(r=>r.Until<=Now);
         foreach(var p in Crew)
@@ -61,6 +62,7 @@ public sealed partial class Rules
     }
     public IEnumerable<Port> Outdoor()
     {
+        if(OnShip)foreach(var t in Rounds)yield return t;
         foreach(var t in DutyPorts())yield return t;
         foreach(var t in FlightPorts())yield return t;
         foreach(var t in FieldPorts())yield return t;
@@ -68,6 +70,7 @@ public sealed partial class Rules
     public static bool Visible(int room,P pos,Port t)
     {
         if(room==Deck.Room)return false;
+        if(t.Key=="round")return t.Id==room;
         if(room==0)
         {
             if(t.Key=="door") return Station.Inside(pos);
@@ -96,10 +99,28 @@ public sealed partial class Rules
         if(p.Id==0)return "Откройте F2 для регистрации";
         if(p.Body!=null)return "Удерживайте E для помощи";
         if(p.Tool==5){Release(Field.Posts[4]);return "Пульт свободен";}
-        var t=Nearest(p.Pos,p.Yaw,p.Room,Station.Ports.Concat(Outdoor()));
+        if(TravelDeck!=null)
+        {
+            var action=TravelDeck.Use(this,p,alt);
+            if(action!=null)return action;
+            if(p.Room>0)
+            {
+                var h=Passage.Doors.First(x=>x.Room==p.Room);
+                if(p.Feet.Flat().Distance(h.Terminal.Flat())>88 || !TravelDeck.Sight(p.Feet,h.Terminal))return "Подойдите к терминалу";
+                if(!Access(p,p.Room))return "Допуск отозван • выход свободен";
+                if(!alt && p.Record.ShipRound<Rounds.Length && Rounds[p.Record.ShipRound].Id==p.Room)return Stamp(p,p.Room);
+                if(p.Room==1)return "Штаб рейса находится в доке • G для навигации";
+                int pad=Passage.Channel(h,p.Feet.Flat());
+                return PanelUse(p,pad,alt);
+            }
+            if(!Passage.Dock(p.Feet))return "Подойдите к двери или пульту";
+        }
+        var t=Nearest(p.Pos,p.Yaw-(TravelDeck==null?0:90),p.Room,Station.Ports.Concat(Outdoor()));
+        if(TravelDeck!=null && t!=null && (t.Key is "door" or "exit" or "panel" || !TravelDeck.Sight(p.Feet,ShipLayout.Cells[0].World(t.At))))return "Нет доступа";
         if(t==null)return "Подойдите ближе и посмотрите на объект";
         switch(t.Key)
         {
+            case "round":return Stamp(p,t.Id);
             case "wardrobe":return "@outfit";
             case "cadet":return "@armory";
             case "armory":return "@armory";

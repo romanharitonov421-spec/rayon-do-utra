@@ -4,9 +4,11 @@ using System.Linq;
 namespace Rayon;
 
 // Public wire format. No account keys, balances, answers or officer lists.
-public sealed record Actor(int Id,string Tag,P At,float Yaw,int Room,int Job,Uniform Garb,int Light,int Tool,int Signal);
+public sealed record Actor(int Id,string Tag,P At,float Yaw,int Room,int Job,Uniform Garb,int Light,int Tool,int Signal,Point3 Feet=default,bool InPod=false);
 public sealed class Frame
 {
+    public float[] Hatches {get;set;}
+    public float[] Elevators {get;set;}
     public CombatFrame Combat {get;set;}
     public long Number {get;set;}
     public Actor[] Crew {get;set;}
@@ -24,9 +26,11 @@ public sealed class Frame
         var d=g.Duty;var f=g.Flight;var m=g.Field;
         int Seconds(double until)=>(int)Math.Max(0,Math.Ceiling(until-g.Now));
         return new(){
+            Hatches=deck?null:g.TravelDeck?.Open.ToArray(),
+            Elevators=deck?null:g.TravelDeck?.Cars.Select(c=>c.Z).ToArray(),
             Combat=deck && g.Battle!=null?CombatFrame.Capture(g.Battle):null,
             Number=n,Crew=g.Crew.Where(q=>(q.Body!=null)==deck).Select(q=>new Actor(q.Id,q.Tag,q.Pos,q.Yaw,q.Room,q.Job,g.UniformFor(q.Record),q.Record.Light,q.Tool,
-                m!=null&&q.Trained(3)&&!m.Posts[2].Ready?Math.Clamp(100-(int)(q.Pos.Distance(Rules.Signals[m.Site])/12),0,100):-1)).ToArray(),
+                m!=null&&q.Trained(3)&&!m.Posts[2].Ready?Math.Clamp(100-(int)(q.Pos.Distance(Rules.Signals[m.Site])/12),0,100):-1,q.Feet,q.Pod!=null)).ToArray(),
             Points=deck?Array.Empty<Port>():g.Outdoor().ToArray(),Stock=g.Data.Stock,Shift=g.Shift,Dark=g.Blackout,
             Status=Rules.Shifts[g.Shift]+"   /   "+g.Alert,
             Duty=d==null?$"Дежурство через {Seconds(g.NextJob)} с":$"{Rules.Titles[d.Key]}   {d.Count()}/{d.Sites.Length}   {Seconds(d.End)} с",

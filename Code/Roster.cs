@@ -43,6 +43,7 @@ public sealed partial class Soldier
     public int Job { get; set; }
     public int[] Practice { get; set; } = new int[7];
     public int[] Skill { get; set; } = new int[7];
+    public int ShipRound { get; set; }
     public int Balance { get; set; }
     public long LedgerVersion { get; set; }
     public int Spent { get; set; }
@@ -73,7 +74,7 @@ public sealed partial class Soldier
     public bool Valid() => Batch is >=0 and <=9999 && Serial>=0 && PriorRank is >=0 and <=7 && PriorRank<=Grade &&
         PriorXp>=0 && Spent is >=0 and <=300 && Origin!=null && Origin.Length<=80 && ServiceValid() && ServiceBook.ValidJobs(Grants) && Look.Valid() && Decor.Valid() && (Attachments & ~Mods.All)==0 &&
         Iskra is >=0 and <=7 && Primary is >=0 and <=2 && Rig is >=0 and <=2 && Defenses>=0 && LastDefense!=null && Id>0 && Grade is >=4 and <=7 && Face is >=1 and <=4 && Job is >=0 and <=6 &&
-        Routes is >=0 and <=3 && Flights>=0 && Jobs>=0 && Light is >=0 and <=2 && double.IsFinite(Seconds) && Seconds>=0 && Skill?.Length==7 && Practice?.Length==7 && Skill.All(n=>n is >=0 and <=3) && Balance>=0 &&
+        ShipRound is >=0 and <=3 && Routes is >=0 and <=3 && Flights>=0 && Jobs>=0 && Light is >=0 and <=2 && double.IsFinite(Seconds) && Seconds>=0 && Skill?.Length==7 && Practice?.Length==7 && Skill.All(n=>n is >=0 and <=3) && Balance>=0 &&
         Suit is >=0 and <=2 && Badge is 0 or 3 or 4 or 5 && Ledger!=null && Owned!=null && !string.IsNullOrWhiteSpace(Name);
     public void Post(int amount,string memo,long utc)
     {
@@ -93,6 +94,8 @@ public sealed class Player
     public double Active, InputAt, NextUse, Trip, RangeUntil, RangeNext;
     public bool Prepared, ToField, Held, Sprint;
     public float Forward, Strafe, Yaw;
+    public Express Pod;
+    public Point3 Feet;
     public P Pos=new(420,170);
     public Quiz Test;
     public Fighter Body;
@@ -148,6 +151,7 @@ public sealed partial class Rules
     public bool Officer(Player p) => p.Admin || Data.Officers.Contains(p.Account);
     public Player Find(int id) => id>0 ? Online.Values.FirstOrDefault(x=>x.Id==id) : null;
     public IEnumerable<Player> Crew => Online.Values.Where(x=>x.Id>0);
+    public Transit TravelDeck { get; init; }
     public Player Join(string account,bool admin=false)
     {
         if (Online.TryGetValue(account,out var known)) return known;
@@ -157,6 +161,7 @@ public sealed partial class Rules
             p.Record=person;
             if (person.Bunk) Enter(p,7);
         }
+        TravelDeck?.Spawn(p);
         Online.Add(account,p);
         return p;
     }

@@ -45,10 +45,12 @@ public sealed partial class Defense
     {
         int pad=0;
         while(pad<Limit-1 && Team.Any(q=>q.Pos.Distance(Deck.Starts[pad])<40))pad++;
-        var start=Deck.Starts[pad];
+        var start=p.Server?.TravelDeck!=null?Passage.Arena(p.Feet):Deck.Starts[pad];
         p.Body=new Fighter(p.Record){Home=p.Pos,HomeRoom=p.Room,Spawn=start,ImmuneUntil=Clock+3};
         p.Pos=start; p.Room=Deck.Room;
+        float heading=p.Yaw;
         ResetMotion(p);
+        if(p.Server?.TravelDeck!=null)p.Yaw=heading-90;
         Team.Add(p);
         if(Running)Deployed.Add(p.Id);
     }
@@ -62,10 +64,18 @@ public sealed partial class Defense
     {
         if(p.Body.Mounted)Disembark(p);
         Enemies.RemoveAll(e=>e.Trainee==p.Id);
+        var here=p.Pos;
+        float heading=p.Yaw;
         p.Pos=p.Body.Home;
         p.Room=p.Body.HomeRoom;
         p.Body=null;
         ResetMotion(p);
+        if(p.Server?.TravelDeck!=null)
+        {
+            p.Feet=ShipLayout.Cells[Deck.Room].World(here)+new Point3(0,0,1);
+            Transit.Locate(p);
+            p.Yaw=heading+90;
+        }
         Team.Remove(p);
         Shots.RemoveAll(b=>b.Owner==p.Id || b.Trainee==p.Id);
     }
@@ -80,7 +90,7 @@ public sealed partial class Defense
         for(int i=0;i<Team.Count;i++)
         {
             var p=Team[i];
-            p.Pos=Deck.Starts[i];
+            if(p.Server?.TravelDeck==null)p.Pos=Deck.Starts[i];
             p.Body=new Fighter(p.Record){Home=p.Body.Home,HomeRoom=p.Body.HomeRoom,Spawn=p.Pos};
             Deployed.Add(p.Id);
             ResetMotion(p);
@@ -308,6 +318,7 @@ public sealed partial class Rules
             Flight!=null && Flight.Team.ContainsKey(p.Id))return "Сначала завершите текущее задание и освободите руки";
         if(p.Body==null)
         {
+            if(TravelDeck!=null && !Passage.BattleEntry(p.Feet))return "Войдите на боевую площадку возле шлюза 6 на второй палубе";
             if(p.Room is not (0 or 8))return "Выйдите в галерею или зайдите на полигон";
             if(Battle!=null && (Battle.Team.Count>=Defense.Limit||Battle.Finished||Battle.Wave>=3||
                 Battle.Deployed.Contains(p.Id)))return "Высадка закрыта до следующего боя";

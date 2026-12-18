@@ -57,7 +57,7 @@ public sealed partial class Rules
         while(Data.AllSoldiers().Any(other=>other.Number()==s.Number()))s.Id=Data.Next++;
         return s;
     }
-    bool CanChange(Player p)=>p.Body==null && p.Tool==0 && p.Test==null && p.Room==0 &&
+    bool CanChange(Player p)=>p.Pod==null && p.Body==null && p.Tool==0 && p.Test==null && p.Room==0 &&
         !Carrying(p) && p.Trip==0 && Flight?.Solo!=p.Id && Flight?.Team.ContainsKey(p.Id)!=true &&
         Field?.Team.ContainsKey(p.Id)!=true && Duty?.Team.ContainsKey(p.Id)!=true;
 
@@ -103,11 +103,11 @@ public sealed partial class Rules
         p.Target=p.Hits=0;
         p.Active=Now;
         p.RangeUntil=p.RangeNext=0;
-        p.Pos=new(420,170);
+        if(TravelDeck==null)p.Pos=new(420,170);
         var prior=p.Record;
         p.Record=Data.People[p.Account]=list[pos];
         list[pos]=prior;
-        if(p.Record.Bunk)Enter(p,7);
+        if(TravelDeck==null && p.Record.Bunk)Enter(p,7);
         Dirty=true;
         return p.Tag;
     }

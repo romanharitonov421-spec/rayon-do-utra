@@ -42,14 +42,14 @@ internal sealed partial class Client
                     var model=part.Round?Model.Sphere:Model.Cube;
                     r.Model=model;
                     var size=model.Bounds.Size;
-                    r.WorldScale=new(part.Size.X/size.x,part.Size.Y/size.y,part.Size.Z/size.z);
+                    r.LocalScale=new(part.Size.X/size.x,part.Size.Y/size.y,part.Size.Z/size.z);
                 }
                 if(i>=active || old.Round!=part.Round || old.Glow!=part.Glow)
                     r.MaterialOverride=part.Glow?light:metal;
                 if(i>=active || old.Tint!=part.Tint)r.Tint=part.Tint;
                 var pose=part.Pose;
-                r.WorldRotation=Rotation.LookAt(Vec(pose.Forward),Vec(pose.Up));
-                r.WorldPosition=Vec(pose.Origin)-r.WorldRotation*(r.Model.Bounds.Center*r.WorldScale);
+                r.LocalRotation=Rotation.LookAt(Vec(pose.Forward),Vec(pose.Up));
+                r.LocalPosition=Vec(pose.Origin)-r.LocalRotation*(r.Model.Bounds.Center*r.LocalScale);
             }
             for(int i=parts.Count;i<active;i++)meshes[i].Enabled=false;
             active=parts.Count;
@@ -79,12 +79,12 @@ internal sealed partial class Client
         var terrain=new Batch(deckRoot,metal,light);
         machines=new Batch(deckRoot,metal,light);
         viewModel=new Batch(deckRoot,metal,light);
-        art.BuildDeck();
+        art.BuildDeck(host.Venator);
         terrain.Paint(art.Parts);
         foreach(var x in new[]{5540,6530,7170})
         {
             var n=new GameObject(deckRoot){NetworkMode=NetworkMode.Never};
-            n.WorldPosition=new(x,0,254);
+            n.LocalPosition=new(x,0,254);
             var l=n.Components.Create<PointLight>();
             l.Radius=800;
             l.LightColor=x==7170?"#FF966A":"#8AD8FF";
@@ -231,7 +231,7 @@ internal sealed partial class Client
         float dt=Time.Delta;
         bool driving=fight.Craft.Driver==id;
         var eyes=new Point3(camera,suit.Health<=0?20:driving?78:suit.Crouch?33:62);
-        eye.WorldPosition=Vec(eyes);
+        eye.LocalPosition=Vec(eyes);
         zoom=Math.Clamp(zoom+dt*(aiming&&(driving||suit.Weapon!=Armory.Blade)&&suit.Health>0?7:-9),0,1);
         float fov=driving?62:Armory.AimFov(suit.Weapon,suit.Installed);
         eye.FieldOfView=85-zoom*(85-fov);
@@ -246,8 +246,8 @@ internal sealed partial class Client
             var rig=Scanner.Shoulder(eyes,yaw,pitch,driving);
             if((rig.Origin-eyes).Length()>44)
             {
-                eye.WorldPosition=Vec(rig.Origin);
-                eye.WorldRotation=Rotation.LookAt(Vec(rig.Forward),Vec(rig.Up));
+                eye.LocalPosition=Vec(rig.Origin);
+                eye.LocalRotation=Rotation.LookAt(Vec(rig.Forward),Vec(rig.Up));
             }
             else outside=false;
         }

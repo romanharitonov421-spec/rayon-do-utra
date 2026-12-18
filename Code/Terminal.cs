@@ -283,7 +283,9 @@ public sealed partial class Terminal
                 Go("Обновить","supply");break;
             case "tasks":
                 Page.Title=Rules.Shifts[game.Shift]+"   /   "+game.Alert;
-                Line($"Ангар {game.Travel} с   •   связь {game.Delay} с   •   отвлечение {game.Distract} с");
+                if(game.OnShip)Line(game.RoundInfo(p));
+                if(game.TravelDeck!=null)Line("G — цель навигации • E — дверь или подъём • Shift + E — спуск");
+                else Line($"Ангар {game.Travel} с   •   связь {game.Delay} с   •   отвлечение {game.Distract} с");
                 Line("F1 взвод   F2 дело   F3 задачи   F4 склад   R отпустить");
                 Line("Вылет • Shift+E на старте отдаёт груз Миро. E переключает линию на щитке, Shift+E подаёт питание.");
                 Line("Коридор • несите ящики через середину голубой полосы в док. Платформа • два ящика на погрузку и пуск.");

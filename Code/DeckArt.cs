@@ -43,37 +43,13 @@ public sealed partial class DeckArt
             -MathF.Atan2(dir.Z,dir.Flat().Length())*180/MathF.PI);
         Parts.Add(new(rot,new(length,width,width),tint,glow,false));
     }
-    public void BuildDeck()
+    public void BuildDeck(bool ship=false)
     {
         Parts.Clear();
         const float span=Deck.Right-Deck.Left,mid=Deck.Left+span/2;
-        // An orbital skyline outside the bounds, beyond every playable firing lane.
-        pose=Pose.Facing(new(0,0,0));
-        var stars=new Random(918);
-        for(int i=0;i<130;i++)
-        {
-            float radius=i%11==0?13:stars.Next(4,9);
-            Box(10500,stars.Next(-4400,4400),stars.Next(585,2530),4,radius,radius,i%4==0?Teal:Ice,true);
-        }
-        var planet=new Point3(9870,-1120,1120);
-        pose=Pose.Facing(planet);
-        Box(0,0,0,1290,1560,1560,"#8CCFFF",true,true);
-        Box(-55,-26,-10,1290,1540,1540,"#4777BA",true,true);
-        Box(-118,-95,-66,1290,1480,1480,"#244174",true,true);
-        Box(-186,-163,-91,1290,1390,1390,"#18284F",true,true);
-        var orbit=pose.Bank(-12);
-        for(int j=0;j<2;j++)
-        {
-            float radius=1010+j*90;
-            for(int i=0;i<32;i++)
-            {
-                float a=i*MathF.PI/16,b=(i+1)*MathF.PI/16;
-                Point3 Ring(float rad)=>orbit.At(MathF.Sin(rad)*radius,MathF.Cos(rad)*radius,MathF.Sin(rad)*radius*.16f);
-                Ray(Ring(a),Ring(b),j==0?22:5,j==0?"#81A1D4":"#EDD1B3");
-            }
-        }
+        if(!ship)BuildSky();
         pose=Pose.Facing(new(mid,0,0));
-        Box(0,0,-12,span,Deck.Side*2,24,"#202E44");
+        if(!ship)Box(0,0,-12,span,Deck.Side*2,24,"#202E44");
         // Recessed runway strips, white threshold markers and three distinct lanes.
         for(int i=-5;i<=5;i++)
         {
@@ -179,6 +155,34 @@ public sealed partial class DeckArt
             pose=Pose.Facing(Deck.Reactor,45+i*90);
             Box(52,0,0,14,14,112,Rim);
             Box(60,0,0,2,5,73,Teal,true);
+        }
+    }
+    void BuildSky()
+    {
+        // An orbital skyline outside the bounds, beyond every playable firing lane.
+        pose=Pose.Facing(new(0,0,0));
+        var stars=new Random(918);
+        for(int i=0;i<130;i++)
+        {
+            float radius=i%11==0?13:stars.Next(4,9);
+            Box(10500,stars.Next(-4400,4400),stars.Next(585,2530),4,radius,radius,i%4==0?Teal:Ice,true);
+        }
+        var planet=new Point3(9870,-1120,1120);
+        pose=Pose.Facing(planet);
+        Box(0,0,0,1290,1560,1560,"#8CCFFF",true,true);
+        Box(-55,-26,-10,1290,1540,1540,"#4777BA",true,true);
+        Box(-118,-95,-66,1290,1480,1480,"#244174",true,true);
+        Box(-186,-163,-91,1290,1390,1390,"#18284F",true,true);
+        var orbit=pose.Bank(-12);
+        for(int j=0;j<2;j++)
+        {
+            float radius=1010+j*90;
+            for(int i=0;i<32;i++)
+            {
+                float a=i*MathF.PI/16,b=(i+1)*MathF.PI/16;
+                Point3 Ring(float rad)=>orbit.At(MathF.Sin(rad)*radius,MathF.Cos(rad)*radius,MathF.Sin(rad)*radius*.16f);
+                Ray(Ring(a),Ring(b),j==0?22:5,j==0?"#81A1D4":"#EDD1B3");
+            }
         }
     }
 }

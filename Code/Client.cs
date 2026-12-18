@@ -31,14 +31,15 @@ internal sealed partial class Client
         eye=Node().Components.Create<CameraComponent>();
         eye.IsMainCamera=true;eye.ZNear=1;eye.ZFar=11000;eye.FieldOfView=85;
         sun=Node().Components.Create<DirectionalLight>();
-        sun.WorldRotation=new Angles(54,35,0).ToRotation();
+        sun.LocalRotation=new Angles(54,35,0).ToRotation();
         var gui=Node();
         gui.Components.Create<ScreenPanel>();
         hud=gui.Components.Create<Display>();
         hud.Send=host.Send;
-        foreach(var b in Station.Blocks)Box(b.At,b.Z,b.W,b.D,b.H,"#"+b.Color);
+        if(!host.Venator)foreach(var b in Station.Blocks)Box(b.At,b.Z,b.W,b.D,b.H,"#"+b.Color);
         fixedCount=modelCount;
         SetupUniforms();
+        if(host.Venator)PrepareShip();
     }
     public void Dispose(){sound.Stop();root.Destroy();Mouse.Visibility=MouseVisibility.Auto;}
     public void Open(int player,Screen menu,string message)
@@ -46,19 +47,21 @@ internal sealed partial class Client
         if(page!=null && menu==null)lockFire=true;
         id=player;page=menu;
         if(!string.IsNullOrEmpty(message)){notice=message;noticeUntil=Time.Now+4;}
+        if(host.Venator && !Ready)return;
         hud.Menu=menu;
         Fit(menu);
     }
     void Box(P at,float height,float w,float d,float h,Color color,float heading=0,bool round=false)
     {
+        height+=fixtureZ;
         if(modelCount==models.Count)models.Add(Node().Components.Create<ModelRenderer>());
         var r=models[modelCount++]; r.Enabled=true;
         var model=round?Model.Sphere:Model.Cube;
         r.Model=model;r.Tint=color;
         var size=model.Bounds.Size;
-        r.WorldScale=new Vector3(w/size.x,d/size.y,h/size.z);
-        r.WorldRotation=new Angles(0,heading,0).ToRotation();
-        r.WorldPosition=new Vector3(at.X,at.Y,height)-r.WorldRotation*(model.Bounds.Center*r.WorldScale);
+        r.LocalScale=new Vector3(w/size.x,d/size.y,h/size.z);
+        r.LocalRotation=new Angles(0,heading,0).ToRotation();
+        r.LocalPosition=new Vector3(at.X,at.Y,height)-r.LocalRotation*(model.Bounds.Center*r.LocalScale);
     }
     void Label(P at,float z,string txt,Color tint)
     {
@@ -71,7 +74,7 @@ internal sealed partial class Client
         }
         var t=words[wordCount++];t.Enabled=true;t.Text=txt;t.Color=tint;
         t.Scale=Math.Clamp(at.Distance(camera)*.0007f,.16f,.39f);
-        t.WorldPosition=new(at.X,at.Y,z);
+        t.LocalPosition=new(at.X,at.Y,z+fixtureZ);
     }
     const string Aqua="#79F7FC",Orange="#FFAD52",Dark="#152334",White="#EAF4FF";
     void Person(P pos,float angle,int face,int suit,int badge)
@@ -141,16 +144,26 @@ internal sealed partial class Client
     }
     public void Receive(Frame f)
     {
+        if(host.Venator && !Ready)return;
         if(f==null||world!=null&&world.Number>=f.Number)return;
         world=f;
         points.Clear();points.AddRange(Station.Ports);points.AddRange(f.Points);
         var next=f.Crew.FirstOrDefault(q=>q.Id==id);
+        if(host.FreeWalk && f.Combat==null)
+        {
+            if(next!=null && (me==null || fight!=null))
+            {camera=next.Feet.Flat();cameraZ=next.Feet.Z;yaw=next.Yaw;pitch=0;}
+            me=next;
+            DrawWalk(f);
+            return;
+        }
         if(next!=null && (me==null || next.Room!=me.Room || next.At.Distance(camera)>120))
         {yaw=next.Yaw;pitch=0;camera=next.At;}
         me=next;
         hud.Ship=me?.Tool==5?f.Points.FirstOrDefault(t=>t.Key=="ship")?.At:null;
         P at=me?.At??camera;
         int room=me?.Room??0;
+        if(host.Venator)PlaceCell(ShipLayout.Cell(room,at));
         modelCount=fixedCount;wordCount=0;
         uniforms.Parts.Clear();
         nativeCount=cloneCount=0;
@@ -166,25 +179,27 @@ internal sealed partial class Client
         eye.BackgroundColor=f.Shift==2?"#12203C":f.Shift==0?"#C78F89":"#739BB5";
         sun.SkyColor=f.Dark?"#9A5764":f.Shift==2?"#7284AE":"#C1DBED";
         sun.LightColor=f.Shift==2?"#6177BA":"#FFE8D1";
+        if(host.Venator && cell==0 && at.Distance(new(1200,0))<550)
+            Label(new(1190,0),87,me.Tool>0?"Сначала освободите руки":"ГАЛЕРЕЯ   •   проход прямо",Aqua);
         foreach(var t in points)
             if(Rules.Visible(room,at,t))Draw(t,at);
         foreach(var q in f.Crew)
         {
-            if(q.Id==id||q.Room!=room)continue;
+            if(q.Id==id||q.Room!=room || host.Venator && ShipLayout.Cell(room,q.At)!=cell)continue;
             DrawUniform(q,false);
             if(at.Distance(q.At)<500)Label(q.At,87,DisplayTag(q)+" · "+Rules.Jobs[q.Job],Aqua);
         }
         EndUniforms();
         if(room>=9)
             Box(new(Station.X(room),Station.Side(room)*454),120,136,4,10,me.Light==1?Orange:me.Light==2?"#D49BFF":Aqua);
-        for(int k=0;k<2;k++)for(int i=0;i<f.Stock[k];i++)
+        if(!host.Venator || cell is 0 or 5)for(int k=0;k<2;k++)for(int i=0;i<f.Stock[k];i++)
         {
             var pos=room==5?new P(Station.X(5)+(k*2-1)*122,204+i%3*64):new P(-946,k*125-62+i%3*38);
             float z=room==5?35:18;
             Box(pos,z+38*(i/3),35,35,35,k==0?Aqua:Orange);
         }
         HideUnused();
-        hud.Status=f.Status+"    /    "+Station.Rooms[room];
+        hud.Status=(host.Venator?"VENATOR   /   ":"")+f.Status+"    /    "+(host.Venator && cell==0?"Док":Station.Rooms[room]);
         hud.Events=string.Join("\n",new[]{f.Duty,f.Sortie,f.Posts,f.Latest}.Where(s=>s.Length>0));
     }
     void HideUnused()
@@ -195,12 +210,13 @@ internal sealed partial class Client
     float AngleTo(P d)=>(MathF.Atan2(d.Y,d.X)*180/MathF.PI-yaw+900)%360-180;
     string Direction(Port t)
     {
-        var d=t.At-me.At;
+        var d=t.At-(host.FreeWalk && fight==null?me.Feet.Flat():me.At);
         float angle=AngleTo(d);
         return $"{(Math.Abs(angle)<14?"↑":angle>0?"←":"→")}  {t.Name}   {Math.Ceiling(d.Length()/40)} м";
     }
     public void Update()
     {
+        if(host.Venator && !Ready){WaitForShip();return;}
         Mouse.Visibility=page!=null?MouseVisibility.Visible:MouseVisibility.Hidden;
         hud.Toast=Time.Now<noticeUntil?notice:"";
         bool aiming=false,moving=false;
@@ -251,17 +267,27 @@ internal sealed partial class Client
                 lastKeys=keys;
                 nextInput=Time.Now+.04f;
             }
-            if(fight==null)StationControls(use,shift);
+            if(fight==null && host.FreeWalk)WalkControls(use,shift);
+            else if(fight==null)StationControls(use,shift);
         }
         if(page?.Preview!=null)
         {
             FittingCamera();
             return;
         }
+        if(host.FreeWalk && fight==null)
+        {
+            var target=me?.Feet??Passage.Spawn;
+            camera=camera.Towards(target.Flat(),Time.Delta*340);
+            cameraZ+=Math.Clamp(target.Z-cameraZ,-320*Time.Delta,320*Time.Delta);
+            eye.LocalPosition=new(camera.X,camera.Y,cameraZ+62);
+            eye.LocalRotation=new Angles(pitch,yaw,0).ToRotation();
+            return;
+        }
         camera=camera.Towards(me?.At??camera,Time.Delta*(fight==null?305:570));
-        eye.WorldRotation=new Angles(pitch,yaw,0).ToRotation();
+        eye.LocalRotation=new Angles(pitch,yaw,0).ToRotation();
         if(fight!=null)BattleCamera(aiming,moving);
-        else eye.WorldPosition=new(camera.X,camera.Y,62);
+        else eye.LocalPosition=new(camera.X,camera.Y,62);
     }
     void StationControls(bool use,bool shift)
     {
@@ -272,6 +298,11 @@ internal sealed partial class Client
         if(me.Room==0)
         {
 
+            if(host.Venator && cell==ShipLayout.Gallery)
+            {
+                hud.Guide="01 Ангар   03 Медблок   05 Склад   07 Казармы   09–12 Каюты\n02 Академия   04 Инженеры   06 Штаб   08 Полигон\n"+Direction(new Port("return",new(1160,0),"К доку и заданиям"));
+                return;
+            }
             var targets=new List<string>();
             foreach(var keys in Groups)
             {
@@ -290,6 +321,6 @@ internal sealed partial class Client
                 if(ship!=null)hud.Hint=$"К площадке   D {320-ship.At.X:0}    W {2200-ship.At.Y:0}   •   минус — A / S";
             }
         }
-        else hud.Guide="";
+        else hud.Guide=host.Venator?Direction(points.First(t=>t.Key=="exit"&&t.Id==me.Room)):"";
     }
 }

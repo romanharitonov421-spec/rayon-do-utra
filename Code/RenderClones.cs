@@ -53,7 +53,7 @@ internal sealed class CloneWardrobe
     public void Reject(CloneKit kit,Exception ex)
     {
         models[kit]=null;
-        Log.Warning("[RDU092] clones.failed • "+kit.Title+" / "+ex.GetType().Name);
+        Log.Warning("[RDU094] clones.failed • "+kit.Title+" / "+ex.GetType().Name);
     }
     public Model Get(CloneKit kit)
     {
@@ -92,7 +92,7 @@ internal sealed class CloneWardrobe
         }
         catch(Exception ex)
         {
-            Log.Warning("[RDU092] clones.clip • "+ex.GetType().Name);
+            Log.Warning("[RDU094] clones.clip • "+ex.GetType().Name);
         }
         if(graph==null)
         {
@@ -155,10 +155,10 @@ internal sealed class CloneView
                 if(graph!=null)renderer.Animation.Graph=graph;
                 pose=action;
             }
-            renderer.WorldRotation=new Angles(0,yaw,0).ToRotation();
+            renderer.LocalRotation=new Angles(0,yaw,0).ToRotation();
             // The chosen player models have their origin at the feet. Do not
             // scale the skeleton by the changing extents of the attachments.
-            renderer.WorldPosition=foot;
+            renderer.LocalPosition=foot;
             return true;
         }
         catch(Exception ex)
