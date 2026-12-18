@@ -54,13 +54,10 @@ def start(folder):
     assert 'ready' in ready,ready
     return proc,int(ready.split('TCP ')[1].split(' ')[0])
 
-def flush(folder,until):
-    end=time.monotonic()+5
-    while time.monotonic()<end:
-        files=list(folder.glob('rayon-*.json'))
-        if files and max(json.loads(p.read_bytes())['Revision'] for p in files)>=until:return
-        time.sleep(.025)
-    raise AssertionError('no save')
+def wait_for_shutdown(proc):
+    # In parent mode the commander disconnect triggers the final save and a clean exit.
+    code=proc.wait(timeout=15)
+    assert code==0, f'Host exited with code {code} during shutdown'
 
 def test():
     with tempfile.TemporaryDirectory(prefix='p88-') as name:
@@ -97,10 +94,14 @@ def test():
             print('PASS network · two accounts, privacy, personal map, door, movement, first stamp',flush=True)
             b.close()
             a.close()
-            flush(folder,2)
-            time.sleep(.5)
+            wait_for_shutdown(proc)
+            saves=[json.loads(path.read_bytes()) for path in folder.glob('rayon-*.json')]
+            latest=max(saves,key=lambda save:save['Revision'])
+            record=latest['People'][hashlib.sha256(token.encode()).hexdigest().upper()]
+            assert record['Id']==alice['id'] and record['ShipRound']==1, 'Academy stamp missing from final save'
         finally:
-            proc.terminate();proc.wait(timeout=5)
+            if proc.poll() is None:
+                proc.terminate();proc.wait(timeout=5)
         proc,port=start(folder)
         try:
             a=Client(port,token)
@@ -117,9 +118,10 @@ def test():
                 counts.append(client.size)
             print('PASS TCP · saved progress after restart · 24 simultaneous sessions · max snapshot',max(counts),'bytes')
             for c in sockets:c.close()
-            time.sleep(.25)
+            wait_for_shutdown(proc)
         finally:
-            proc.terminate();proc.wait(timeout=5)
+            if proc.poll() is None:
+                proc.terminate();proc.wait(timeout=5)
 
 if __name__=='__main__':
     plan=json.loads((base/'Content/FlightDeck/ship.json').read_text(encoding='utf-8'))
