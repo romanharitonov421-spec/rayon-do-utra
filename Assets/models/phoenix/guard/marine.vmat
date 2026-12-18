@@ -1,0 +1,11 @@
+Layer0
+{
+    shader "shaders/standard.shader"
+    F_PAINT_VERTEX_COLORS "1"
+    g_flModelTintAmount "1.0"
+    g_flMetalness "0.22"
+    g_flRoughnessScaleFactor "1.0"
+    TextureColor "models/phoenix/guard/marine_color.png"
+    TextureRoughness "models/phoenix/guard/marine_rough.png"
+    TextureNormal "models/phoenix/guard/marine_normal.png"
+}

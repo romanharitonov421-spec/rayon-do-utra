@@ -1,0 +1,56 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
+{
+    rootNode =
+    {
+        _class = "RootNode"
+        children =
+        [
+            {
+                _class = "MaterialGroupList"
+                children =
+                [
+                    {
+                        _class = "DefaultMaterialGroup"
+                        remaps =
+                        [
+                    { from = "porcelain.vmat" to = "models/phoenix/guard/porcelain.vmat" },
+                    { from = "marine.vmat" to = "models/phoenix/guard/marine.vmat" },
+                    { from = "knit.vmat" to = "models/phoenix/guard/knit.vmat" },
+                    { from = "anodized.vmat" to = "models/phoenix/guard/anodized.vmat" },
+                    { from = "seal.vmat" to = "models/phoenix/guard/seal.vmat" },
+                    { from = "graphite.vmat" to = "models/phoenix/guard/graphite.vmat" },
+                    { from = "nickel.vmat" to = "models/phoenix/guard/nickel.vmat" },
+                    { from = "stencil.vmat" to = "models/phoenix/guard/stencil.vmat" },
+                    { from = "rescue.vmat" to = "models/phoenix/guard/rescue.vmat" },
+                    { from = "polarized.vmat" to = "models/phoenix/guard/polarized.vmat" },
+                    { from = "beacon.vmat" to = "models/phoenix/guard/beacon.vmat" },
+                    { from = "amber.vmat" to = "models/phoenix/guard/amber.vmat" },
+                        ]
+                        use_global_default = false
+                    },
+                ]
+            },
+            {
+                _class = "RenderMeshList"
+                children =
+                [
+                    {
+                        _class = "RenderMeshFile"
+                        filename = "models/phoenix/guard/guard.fbx"
+                        import_scale = 1.0
+                        import_filter = { exclude_by_default = false exception_list = [ ] }
+                    },
+                ]
+            },
+            {
+                _class = "AnimationList"
+                children =
+                [
+                { _class = "AnimFile" name = "stand" source_filename = "models/phoenix/guard/stand.fbx" looping = true start_frame = -1 end_frame = -1 framerate = -1.0 take = 0 fade_in_time = 0.18 fade_out_time = 0.18 },
+                { _class = "AnimFile" name = "walk" source_filename = "models/phoenix/guard/walk.fbx" looping = true start_frame = -1 end_frame = -1 framerate = -1.0 take = 0 fade_in_time = 0.18 fade_out_time = 0.18 },
+                { _class = "AnimFile" name = "scan" source_filename = "models/phoenix/guard/scan.fbx" looping = true start_frame = -1 end_frame = -1 framerate = -1.0 take = 0 fade_in_time = 0.18 fade_out_time = 0.18 },
+                ]
+            },
+        ]
+    }
+}

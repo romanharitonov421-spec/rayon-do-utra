@@ -1,0 +1,16 @@
+Layer0
+{
+    shader "shaders/standard.shader"
+    F_PAINT_VERTEX_COLORS "1"
+    g_flModelTintAmount "1.0"
+    g_flMetalness "0.15"
+    g_flRoughnessScaleFactor "1.0"
+    TextureColor "models/phoenix/guard/amber_color.png"
+    TextureRoughness "models/phoenix/guard/amber_rough.png"
+    TextureNormal "materials/default/default_normal.tga"
+    F_SELF_ILLUM "1"
+    g_flSelfIllumScale "1.3"
+    g_flSelfIllumBrightness "1.0"
+    g_flSelfIllumAlbedoFactor "1"
+    TextureSelfIllumMask "materials/dev/primary_white_color.tga"
+}
