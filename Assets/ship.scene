@@ -1,0 +1,17 @@
+{
+  "__guid": "0020ac4f-abaf-45e6-afb1-65ce6e5d57aa",
+  "GameObjects": [
+    {
+      "__guid": "1f3bf55a-5b00-474f-9b79-d34d306ed83c", "__version": 2, "Flags": 0,
+      "Name": "Venator 0.9.3", "Position": "0,0,0", "Rotation": "0,0,0,1", "Scale": "1,1,1",
+      "Tags": "", "Enabled": true, "NetworkMode": 1, "NetworkFlags": 0,
+      "NetworkOrphaned": 0, "NetworkTransmit": true, "OwnerTransfer": 1,
+      "Components": [
+        {"__type":"Rayon.GarrisonHost","__guid":"b254e4d5-3bb3-414c-b40c-bdb9a2a6762a","Venator":true,"__enabled":true,"Flags":0,"__version":1}
+      ],
+      "Children": []
+    }
+  ],
+  "SceneProperties": {"NetworkInterpolation":true,"PhysicsMode":"Physics3D","TimeScale":1,"WantsSystemScene":false,"Metadata":{}},
+  "ResourceVersion": 3, "__references": [], "__version": 3
+}
