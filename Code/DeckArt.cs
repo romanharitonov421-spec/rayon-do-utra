@@ -21,7 +21,7 @@ public readonly record struct Pose(Point3 Origin,Point3 Forward,Point3 Left,Poin
         return new(Origin,Forward,Left*c+Up*s,Up*c-Left*s);
     }
 }
-public readonly record struct MeshPart(Pose Pose,Point3 Size,string Tint,bool Glow,bool Round);
+public readonly record struct MeshPart(Pose Pose,Point3 Size,string Tint,bool Glow,bool Round,Form Shape=Form.Panel);
 
 public sealed partial class DeckArt
 {
@@ -29,9 +29,9 @@ public sealed partial class DeckArt
         Teal="#56FAEB",Amber="#FFB355",Hot="#FF485F",White="#F2FFFF",Indigo="#8E92FF";
     public readonly List<MeshPart> Parts=new();
     Pose pose;
-    void Box(float x,float y,float z,float w,float d,float h,string tint,bool glow=false,bool round=false)
+    void Box(float x,float y,float z,float w,float d,float h,string tint,bool glow=false,bool round=false,Form shape=Form.Panel)
     {
-        Parts.Add(new(pose with { Origin=pose.At(x,y,z) },new(w,d,h),tint,glow,round));
+        Parts.Add(new(pose with { Origin=pose.At(x,y,z) },new(w,d,h),tint,glow,round,round && shape==Form.Panel?Form.Orb:shape));
     }
     void Ray(Point3 a,Point3 b,float width,string tint,bool glow=true)
     {
@@ -41,7 +41,7 @@ public sealed partial class DeckArt
         var center=(a+b)*.5f;
         var rot=Pose.Facing(center,MathF.Atan2(dir.Y,dir.X)*180/MathF.PI,
             -MathF.Atan2(dir.Z,dir.Flat().Length())*180/MathF.PI);
-        Parts.Add(new(rot,new(length,width,width),tint,glow,false));
+        Parts.Add(new(rot,new(length,width,width),tint,glow,false,Form.Tube));
     }
     public void BuildDeck(bool ship=false)
     {

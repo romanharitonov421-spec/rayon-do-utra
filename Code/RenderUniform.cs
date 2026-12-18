@@ -36,7 +36,7 @@ internal sealed partial class Client
             catch(Exception ex)
             {
                 mountMessage="Не удалось подключить Workshop";
-                Log.Warning("[RDU095] clones.mount • "+ex.GetType().Name);
+                Log.Warning("[RDU100] clones.mount • "+ex.GetType().Name);
             }
             finally {mounting=false;}
         }

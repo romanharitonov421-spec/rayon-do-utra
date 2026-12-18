@@ -10,14 +10,14 @@ public sealed partial class DeckArt
         var glow=craft.Hull==0?Black:craft.Lock>0?Hot:Teal;
         var shell=craft.Hull==0?Hull:Ice;
         pose=Pose.Facing(new(craft.At,craft.Hull==0?12:24+1.1f*MathF.Sin(time*2.8f)),craft.Yaw);
-        Box(0,0,0,84,66,21,Hull);
-        Box(-7,0,12,69,55,14,shell);
-        Box(26,0,8,48,31,11,Rim);
+        Box(0,0,0,84,66,21,Hull,shape:Form.Pod);
+        Box(-7,0,12,69,55,14,shell,shape:Form.Wing);
+        Box(26,0,8,48,31,11,Rim,shape:Form.Wing);
         Box(49,0,9,3,17,4,glow,true);
-        Box(-8,0,28,43,39,24,Black);
-        Box(8,0,28,21,36,13,"#376580");
+        Box(-8,0,28,43,39,24,Black,shape:Form.Crown);
+        Box(8,0,28,21,36,13,"#376580",shape:Form.Visor);
         Box(19,0,32,1,29,2,glow,true);
-        Box(-9,0,40,44,41,5,Plate);
+        Box(-9,0,40,44,41,5,Plate,shape:Form.Mantle);
         for(int i=-1;i<=1;i++)
         {
             Box(-42,i*13,1,8,9,12,Black);
@@ -26,8 +26,8 @@ public sealed partial class DeckArt
         for(int side=-1;side<=1;side+=2)
         {
             float y=side*37;
-            Box(-1,y,1,96,23,24,Plate);
-            Box(4,y,13,85,21,7,shell);
+            Box(-1,y,1,96,23,24,Plate,shape:Form.Pod);
+            Box(4,y,13,85,21,7,shell,shape:Form.Wing);
             Box(13,y,17,55,7,2,Amber,true);
             Box(-2,y+side*11,2,84,3,9,Black);
             Box(-2,y+side*13,2,64,1,2.3f,glow,true);
@@ -41,9 +41,21 @@ public sealed partial class DeckArt
             Box(0,side*21,31,22,9,14,Rim);
             Box(12,side*22,44,29,14,16,Black);
             Box(14,side*22,51,30,10,5,shell);
-            Box(31,side*22,48,38,7,7,Hull);
-            Box(49,side*22,48,8,10,10,Plate);
-            Box(53,side*22,48,2,7,7,glow,true);
+            Box(31,side*22,48,38,7,7,Hull,shape:Form.Tube);
+            Box(49,side*22,48,8,10,10,Plate,shape:Form.Tube);
+            Box(53,side*22,48,2,7,7,glow,true,shape:Form.Tube);
+            Box(54,side*22,48,1.7f,4.8f,4.8f,Black,shape:Form.Tube);
+            for(int i=0;i<5;i++)
+            {
+                Box(27+i*3,side*22,48,1.55f,8.5f,8.5f,Plate,shape:Form.Tube);
+                Box(-32+i*4,y+side*11,7,2,2,6,Black);
+            }
+            Box(-40,y,12,15,20,8,Hull,shape:Form.Wing);
+            Box(27,y,11,26,17,6,Rim,shape:Form.Wing);
+            Box(-12,y+side*12,2,16,2,11,Hull);
+            Box(-12,y+side*13,2,7,2.5f,7,Amber,shape:Form.Mantle);
+            Ray(pose.At(-30,side*17,24),pose.At(-22,side*19,42),2,Rim,false);
+            Box(6,side*19,31,20,2,5,"#2A7C92",shape:Form.Visor);
         }
         if(craft.Driver>0)Box(0,0,45,17,9,5,Amber,true);
     }

@@ -9,7 +9,7 @@ public sealed partial class DeckArt
     public void AddInsignia(Uniform kit,Point3 foot,float yaw,bool crouch=false,bool detailed=true)
     {
         if(kit.Rank==0)return;
-        pose=Pose.Facing(foot+new Point3(0,0,crouch?14:32),yaw,crouch?17:0);
+        pose=Pose.Facing(foot+new Point3(0,0,crouch?14:35),yaw,crouch?17:0);
         float side=ChestWidth(kit.Look)*.5f+3.1f;
         if(kit.Stripe>=0)
         {

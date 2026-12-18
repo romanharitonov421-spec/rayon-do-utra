@@ -53,7 +53,7 @@ internal sealed class CloneWardrobe
     public void Reject(CloneKit kit,Exception ex)
     {
         models[kit]=null;
-        Log.Warning("[RDU095] clones.failed • "+kit.Title+" / "+ex.GetType().Name);
+        Log.Warning("[RDU100] clones.failed • "+kit.Title+" / "+ex.GetType().Name);
     }
     public Model Get(CloneKit kit)
     {
@@ -92,7 +92,7 @@ internal sealed class CloneWardrobe
         }
         catch(Exception ex)
         {
-            Log.Warning("[RDU095] clones.clip • "+ex.GetType().Name);
+            Log.Warning("[RDU100] clones.clip • "+ex.GetType().Name);
         }
         if(graph==null)
         {

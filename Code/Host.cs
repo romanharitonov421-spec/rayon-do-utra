@@ -15,7 +15,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     internal Transit Navigation=>game?.TravelDeck;
     [Property] public bool Venator {get;set;}
     // Fixed markers only. Never emit account IDs, player input or save data.
-    internal static void TraceStage(string stage)=>Log.Info("[RDU095] "+stage);
+    internal static void TraceStage(string stage)=>Log.Info("[RDU100] "+stage);
     sealed class Session
     {
         public Player User;
@@ -99,7 +99,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             supportFile=null;
             valid=false;
         }
-        if(!valid)Log.Warning("[RDU095] supporters.invalid • Проверьте supporters.json");
+        if(!valid)Log.Warning("[RDU100] supporters.invalid • Проверьте supporters.json");
         foreach(var pair in clients)
         {
             var session=pair.Value;

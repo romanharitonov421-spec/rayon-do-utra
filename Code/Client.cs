@@ -57,7 +57,8 @@ internal sealed partial class Client
         height+=fixtureZ;
         if(modelCount==models.Count)models.Add(Node().Components.Create<ModelRenderer>());
         var r=models[modelCount++]; r.Enabled=true;
-        var model=round?Model.Sphere:Model.Cube;
+        var model=RenderSurface.Get(round?Form.Orb:Form.Panel);
+        r.MaterialOverride=null;
         r.Model=model;r.Tint=color;
         var size=model.Bounds.Size;
         r.LocalScale=new Vector3(w/size.x,d/size.y,h/size.z);
@@ -78,27 +79,12 @@ internal sealed partial class Client
         t.LocalPosition=new(at.X,at.Y,z+fixtureZ);
     }
     const string Aqua="#79F7FC",Orange="#FFAD52",Dark="#152334",White="#EAF4FF";
-    void Person(P pos,float angle,int face,int suit,int badge)
-    {
-        string fabric=suit==1?"#AA8497":suit==2?"#BFEDEA":"#64839D";
-        var f=P.Heading(angle);var side=new P(-f.Y,f.X);
-        foreach(int sign in new[]{-1,1})
-        {
-            Box(pos+side*(sign*5),14,11,8,28,Dark,angle);
-            Box(pos+side*(sign*13),39,10,7,26,fabric,angle);
-        }
-        Box(pos,39,16,20,28,fabric,angle);
-        Box(pos,31,17,21,4,Dark,angle);
-        Box(pos,61,18,18,18,new[]{"",White,"#D49A71","#785443","#A86C4D"}[face],angle,true);
-        Box(pos+f*7,62,6,17,6,Dark,angle);
-        Box(pos+f*10,62,1,12,2,Aqua,angle);
-        if(badge>0)Box(pos+f*9+side*5,46,2,5,5,badge==3?Aqua:badge==4?Orange:"#C894FF",angle);
-    }
     void Draw(Port t,P at)
     {
         var a=t.At;
         float distance=at.Distance(a),z=75;
         string accent=t.Key is "patrol" or "jam"?"#FF576D":t.Key is "post" or "desk" or "antenna"?Orange:Aqua;
+        if(host.FreeWalk && PropAt(t,at))return;
         switch(t.Shape)
         {
             case "wardrobe":
@@ -129,13 +115,13 @@ internal sealed partial class Client
                 float h=t.Shape=="held"?80:19;
                 Box(a,h,37,37,37,"#AE7048");Box(a,h,38,38,6,Orange);z=48;break;
             case "drone":
-                Box(a,52,34,34,32,Dark,0,true);Box(a,52,38,38,5,accent);
-                Box(a,37,16,16,8,accent);break;
-            case "helper":case "human":Person(a,0,1,2,3);z=85;break;
+                uniforms.AddBeacon(new(a,fixtureZ+51),Time.Now*18,Time.Now,true);break;
+            case "helper":case "human":
+                DrawUniform(new Actor(-1-t.Id,t.Name,a,90,0,2,Exhibits.Armor(1),0,0,-1),t.Shape=="human",fixtureZ);
+                z=85;break;
             case "cart":Box(a,12,58,48,18,Dark);Box(a,33,49,43,27,Orange);break;
             case "ship":
-                Box(a,39,112,48,14,Dark);Box(a,45,52,105,32,White);
-                Box(a+new P(0,22),65,42,48,20,"#23899B");z=92;break;
+                uniforms.AddShuttle(new(a,fixtureZ));z=92;break;
             case "beacon":Box(a,44,8,8,88,Dark);Box(a,88,23,23,24,Orange,0,true);z=122;break;
             default:
                 Box(a,21,23,23,42,Dark);Box(a,48,32,32,16,"#416380");
@@ -170,6 +156,7 @@ internal sealed partial class Client
         hud.Ship=me?.Tool==5?f.Points.FirstOrDefault(t=>t.Key=="ship")?.At:null;
         P at=me?.At??camera;
         int room=me?.Room??0;
+        if(host.FreeWalk)HideWalker();
         if(host.Venator)PlaceCell(ShipLayout.Cell(room,at));
         modelCount=fixedCount;wordCount=0;
         uniforms.Parts.Clear();
@@ -294,6 +281,7 @@ internal sealed partial class Client
         }
         if(page?.Preview!=null)
         {
+            HideWalker();
             FittingCamera();
             return;
         }
@@ -302,7 +290,7 @@ internal sealed partial class Client
             var target=me?.Feet??Passage.Spawn;
             camera=camera.Towards(target.Flat(),Time.Delta*340);
             cameraZ+=Math.Clamp(target.Z-cameraZ,-320*Time.Delta,320*Time.Delta);
-            eye.LocalPosition=new(camera.X,camera.Y,cameraZ+62);
+            WalkCamera(moving);
             eye.LocalRotation=new Angles(pitch,yaw,0).ToRotation();
             return;
         }

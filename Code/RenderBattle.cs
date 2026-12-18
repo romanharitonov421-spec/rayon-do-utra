@@ -37,14 +37,14 @@ internal sealed partial class Client
                 var old=current[i];
                 if(i<active && old==part)continue;
                 current[i]=part;
-                if(i>=active || old.Round!=part.Round || old.Size!=part.Size)
+                if(i>=active || old.Shape!=part.Shape || old.Size!=part.Size)
                 {
-                    var model=part.Round?Model.Sphere:Model.Cube;
+                    var model=RenderSurface.Get(part.Shape);
                     r.Model=model;
                     var size=model.Bounds.Size;
                     r.LocalScale=new(part.Size.X/size.x,part.Size.Y/size.y,part.Size.Z/size.z);
                 }
-                if(i>=active || old.Round!=part.Round || old.Glow!=part.Glow)
+                if(i>=active || old.Shape!=part.Shape || old.Glow!=part.Glow)
                     r.MaterialOverride=part.Glow?light:metal;
                 if(i>=active || old.Tint!=part.Tint)r.Tint=part.Tint;
                 var pose=part.Pose;
@@ -166,11 +166,7 @@ internal sealed partial class Client
             }
             float z=ally.Crouch?33:62;
             DrawUniform(q,ally.Crouch);
-            var front=P.Heading(q.Yaw);
-            if(ally.Weapon==Armory.Blade)
-                Box(q.At+front*25,z+5,4,4,62,Aqua,q.Yaw);
-            else
-                Box(q.At+front*19,z-9,38,5,6,Dark,q.Yaw);
+            uniforms.AddHeldWeapon(new(q.At,z),q.Yaw,ally.Pitch,ally.Weapon);
             if(Deck.Sight(new(me.At,62),new(q.At,z)))Label(q.At,z+27,DisplayTag(q)+"  "+ally.Health,Aqua);
         }
         if(frame.Craft.Driver==0)

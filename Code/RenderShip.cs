@@ -42,7 +42,7 @@ internal sealed partial class Client
             if(!root.IsValid())return;
             if(mount?.IsMounted!=true || mount.GetByPath(VenatorPack.Map)==null)
             {
-                ShipError("missing","Проверьте подписки и запустите 07-SHIP.cmd.");
+                ShipError("missing",host.FreeWalk?"Проверьте подписки и запустите 08-WALK.cmd.":"Проверьте подписки и запустите 07-SHIP.cmd.");
                 return;
             }
             clones.Scan(mount);
@@ -50,7 +50,11 @@ internal sealed partial class Client
             bool loaded=options.SetScene(VenatorPack.Map) && await host.Scene.LoadAsync(options);
             if(!root.IsValid())return;
             if(!loaded){ShipError("failed","Не удалось загрузить Venator v1.4.");return;}
-            if(host.FreeWalk)PrepareWalk();
+            if(host.FreeWalk)
+            {
+                PrepareWalk();
+                _=LoadProps(mount);
+            }
             else for(int i=0;i<ShipLayout.Cells.Length;i++)
             {
                 var pad=ShipLayout.Cells[i];

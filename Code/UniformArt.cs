@@ -8,6 +8,7 @@ public sealed partial class DeckArt
     // The leg chains fold at the knees. All armour sockets follow the torso.
     public void AddUniform(Uniform kit,Point3 foot,float yaw,bool crouch=false,float step=0,bool detailed=true)
     {
+        int first=Parts.Count;
         var o=kit.Look;
         string paint=Outfit.Colors[o.Paint];
         string coat=kit.Suit switch {1=>"#AA8096",2=>"#94DAD2",_=>"#D6E4ED"};
@@ -15,35 +16,44 @@ public sealed partial class DeckArt
         string shell=o.Model==1?"#527586":o.Model==2?"#7787A0":coat;
         string optic=kit.Face switch {2=>Amber,3=>"#7EBCFF",4=>"#D1AAFF",_=>Teal};
         float width=ChestWidth(o);
-        float hip=crouch?14:32;
+        float hip=crouch?14:35;
         var basePose=Pose.Facing(foot,yaw);
         pose=basePose;
         for(int side=-1;side<=1;side+=2)
         {
-            float stride=crouch?-5:side*step*6;
+            float stride=crouch?-5:side*(step*6+1);
             float lift=crouch?0:Math.Max(0,side*step)*2;
-            var ankle=pose.At(stride,side*5,5+lift);
-            var knee=pose.At(crouch?9:1+stride*.53f,side*(crouch?7:5),crouch?10:17+lift);
+            var ankle=pose.At(stride,side*6.6f,5+lift);
+            var knee=pose.At(crouch?9:1+stride*.53f,side*(crouch?7:6),crouch?10:17+lift);
             var thigh=pose.At(0,side*5,hip);
-            Box(stride+1,side*5,2.4f+lift,12,8,4.7f,Black);
+            Box(stride+1,side*6.6f,2.4f+lift,12,8,4.7f,Black,shape:Form.Wing);
+            Box(stride+.3f,side*6.6f,4+lift,8,8,5.5f,Plate,shape:Form.Mantle);
+            Box(stride+1,side*6.6f,.87f+lift,12.4f,8.2f,1.3f,Black);
             Ray(ankle,knee,7.2f,mesh,false);
             Ray(knee,thigh,8.2f,Black,false);
             Ray(knee+(thigh-knee)*.22f,thigh,8.4f,shell,false);
             if(!detailed)continue;
-            Box(stride+4,side*5,4.4f+lift,6,8.3f,3.8f,shell);
+            Box(stride+4,side*6.6f,3.5f+lift,6,8.3f,3.8f,shell,shape:Form.Mantle);
+            Box(crouch?9:1+stride*.53f,side*(crouch?7:6),crouch?10:17+lift,8,7.8f,6,Black,shape:Form.Mantle);
             var shin=knee-ankle;
             var ridge=pose.Forward*2.9f;
             Ray(ankle+ridge+shin*.24f,ankle+ridge+shin*.77f,4.2f,coat,false);
             Ray(ankle+ridge*1.6f+shin*.24f,ankle+ridge*1.6f+shin*.77f,1.1f,paint);
             Ray(knee+ridge,knee+ridge*1.5f,6.6f,mesh,false);
+            var upper=thigh-knee;
+            Ray(knee+upper*.28f+ridge,knee+upper*.78f+ridge,4.7f,coat,false);
+            Ray(knee+upper*.36f,knee+upper*.43f,8.7f,mesh,false);
+            Ray(ankle+shin*.24f,ankle+shin*.31f,7.7f,Black,false);
+            Ray(ankle+shin*.71f,ankle+shin*.75f,7.7f,Black,false);
         }
         // Pelvis, webbing, split breastplate and separate neck seal.
         var centre=basePose.At(crouch?4:0,0,hip);
         pose=Pose.Facing(centre,yaw,crouch?17:0);
         Box(0,0,2,13,18,8,Black);
-        Box(0,0,8,13,16,11,mesh);
-        Box(0,0,14,15,width,11,shell);
-        Box(0,0,20,10,12,5,Black);
+        Box(0,0,8,13,16,11,mesh,shape:Form.Cuirass);
+        Box(0,0,14,15,width,11,shell,shape:Form.Cuirass);
+        Box(0,0,21,10,12,7,Black,shape:Form.Cuirass);
+        Box(0,0,22,10.6f,12.5f,.8f,Plate,shape:Form.Mantle);
         Box(.7f,0,4.4f,15,20,3.4f,Black);
         Box(8.7f,0,4.4f,2,5,3.3f,coat);
         if(detailed)
@@ -80,25 +90,27 @@ public sealed partial class DeckArt
         {
             float y=side*(width*.5f+3.1f);
             var shoulder=pose.At(0,y,16);
-            var elbow=pose.At(-1,y+side,5);
-            var wrist=pose.At(4,y,-3);
+            var elbow=pose.At(-1-side*step*2,y+side,5);
+            var wrist=pose.At(3-side*step*3,y,-4);
             Ray(shoulder,elbow,6.3f,Black,false);
             Ray(elbow,wrist,6.8f,shell,false);
-            Box(4,y,-5,6.3f,6.1f,6.9f,Black);
-            Box(0,y,15,10.6f,8,9.3f,coat);
+            Box(3-side*step*3,y,-5,5.8f,5.3f,5.8f,Black,shape:Form.Mantle);
+            if(detailed)for(int n=0;n<4;n++)
+                Box(4-side*step*3,y+(n-1.5f)*1.12f,-7.3f,3.6f,1.04f,3.4f,Plate,shape:Form.Mantle);
+            Box(0,y,15,10.6f,8,9.3f,coat,shape:Form.Mantle);
             Box(0,y+side*3.9f,15,7,.6f,2.2f,paint,true);
             if(detailed)
             {
                 Box(0,y,9.8f,7.5f,7,3.8f,mesh);
-                Box(4.5f,y,-2.8f,6.6f,7,1.7f,mesh);
+                Box(3.5f-side*step*3,y,-3.3f,6.6f,7,1.7f,mesh);
                 Box(1,y+side*3.5f,2,5.1f,1.7f,3,Black);
                 Box(1,y+side*4.4f,2,3.2f,.4f,1.2f,optic,true);
-                Box(7,y,-5,.9f,5,3.3f,Plate);
+                Box(5.8f-side*step*3,y,-5,.9f,4.3f,2.5f,Plate);
             }
             if(o.Shoulder==2||o.Shoulder==1&&side>0)
             {
-                Box(0,y,19,14,11,5,mesh);
-                Box(0,y+side*4.8f,15.4f,12,2.6f,10,shell);
+                Box(0,y,19,14,11,5,mesh,shape:Form.Mantle);
+                Box(0,y+side*4.8f,15.4f,12,2.6f,10,shell,shape:Form.Wing);
                 Box(0,y+side*6.2f,16,9,.7f,2,paint,true);
                 Box(7.1f,y,19,1,8,3.2f,paint,true);
             }
@@ -119,12 +131,13 @@ public sealed partial class DeckArt
             Box(-11,6,26,1.3f,1.3f,23,Black);
             Box(-11,6,37,2,2,2,optic,true);
         }
+        int helmet=Parts.Count;
         // The faceted visor has two independent, angled optics and an open jaw.
         pose=Pose.Facing(pose.At(.5f,0,29),yaw);
-        Box(0,0,1.2f,17.5f,17,17,shell,false,true);
-        Box(2.2f,0,.3f,12,16,10.7f,shell);
-        Box(6,0,1.1f,6.5f,15.7f,6.6f,Black);
-        Box(0,0,-4,13.3f,13,5.7f,mesh);
+        Box(0,0,1.2f,17.5f,17,17,shell,false,true,shape:Form.Crown);
+        Box(2.2f,0,.3f,12,16,10.7f,shell,shape:Form.Visor);
+        Box(6,0,1.1f,6.5f,15.7f,6.6f,Black,shape:Form.Visor);
+        Box(0,0,-4,13.3f,13,5.7f,mesh,shape:Form.Cuirass);
         Box(0,0,8,11,3.4f,2,paint,true);
         for(int side=-1;side<=1;side+=2)
         {
@@ -155,7 +168,24 @@ public sealed partial class DeckArt
             }
             for(int i=0;i<3;i++)Box(11.3f,0,-3.3f-i*1.4f,.6f,3.7f,.6f,Rim);
         }
+        int insignia=Parts.Count;
+        var head=pose.Origin;
         AddInsignia(kit,foot,yaw,crouch,detailed);
+        for(int i=first;i<Parts.Count;i++)
+        {
+            var part=Parts[i];
+            var delta=part.Pose.Origin-foot;
+            bool cap=i>=helmet && (i<insignia || delta.Z>hip+23);
+            if(cap)delta=head-foot+(part.Pose.Origin-head)*.72f;
+            float radius=cap?.72f:1;
+            var point=foot+new Point3(delta.X*.82f,delta.Y*.76f,delta.Z);
+            var size=part.Size;
+            float Scale(Point3 axis)=>.78f+.22f*Math.Abs(axis.Z);
+            Parts[i]=part with {
+                Pose=part.Pose with { Origin=point },
+                Size=new Point3(size.X*Scale(part.Pose.Forward),size.Y*Scale(part.Pose.Left),size.Z*Scale(part.Pose.Up))*radius
+            };
+        }
     }
 }
 
@@ -172,9 +202,13 @@ public sealed partial class DeckArt
             return;
         }
         float length=weapon==Armory.Pistol?16:weapon==1?47:36;
-        Box(11,-12,-12,16,6,9,Plate);
-        Box(10+length*.5f,-12,-11,length,4,5,Black);
-        Box(10+length,-12,-11,2,4.2f,5.1f,glow,true);
+        Box(11,-12,-12,16,6,9,Plate,shape:Form.Receiver);
+        Box(11,-12,-16,4,3.8f,9,Black);
+        Box(13,-12,-6,9,3,3,Hull,shape:Form.Tube);
+        Box(17,-12,-6,.4f,2,2,glow,true,shape:Form.Tube);
+        for(int i=0;i<5;i++)Box(19+i*1.6f,-12,-11,1,6,6,Rim,shape:Form.Tube);
+        Box(10+length*.5f,-12,-11,length,4,5,Black,shape:Form.Tube);
+        Box(10+length,-12,-11,2,4.2f,5.1f,glow,true,shape:Form.Tube);
         Box(11,-15,-11,9,1,1.2f,glow,true);
         Ray(pose.At(4,-13,-33),pose.At(14,-12,-15),5.4f,Plate,false);
     }

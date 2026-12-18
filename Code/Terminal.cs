@@ -120,6 +120,12 @@ public sealed partial class Terminal
             case "characters":CharacterPage();break;
             case "register":
                 Page.Title="01   /   Заступить на смену";
+                if(game.TravelDeck!=null)
+                {
+                    Page.Title="Феникс   /   Первая смена";
+                    Line("Экипаж ждёт аптечку в ангаре. Сначала получите маршрутный лист в Академии.");
+                    Line("M   Карта     U   Камера     F6   Дрон-проводник");
+                }
                 Line("Введите позывной и выберите внешность. 3–18 букв или цифр.");
                 Page.Input="Позывной";
                 foreach(int i in Enumerable.Range(1,4))Act("Профиль  0"+i,"register",i);
@@ -284,7 +290,7 @@ public sealed partial class Terminal
             case "tasks":
                 Page.Title=Rules.Shifts[game.Shift]+"   /   "+game.Alert;
                 if(game.OnShip)Line(game.RoundInfo(p));
-                if(game.TravelDeck!=null)Line("G — цель навигации • E — дверь или подъём • Shift + E — спуск");
+                if(game.TravelDeck!=null)Line("M   Карта    U   Камера    F6   Проводник    E   Подъём    Shift + E   Спуск");
                 else Line($"Ангар {game.Travel} с   •   связь {game.Delay} с   •   отвлечение {game.Distract} с");
                 Line("F1 взвод   F2 дело   F3 задачи   F4 склад   R отпустить");
                 Line("Вылет • Shift+E на старте отдаёт груз Миро. E переключает линию на щитке, Shift+E подаёт питание.");

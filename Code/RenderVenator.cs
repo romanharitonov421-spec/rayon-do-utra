@@ -58,7 +58,7 @@ public sealed class VenatorTest : Component
         GarrisonHost.TraceStage("venator."+stage);
         hud.Status=Place+"   /   Проверка остановлена";
         hud.Hint=reason;
-        hud.Events="См. VENATOR.md и журнал [RDU095]";
+        hud.Events="См. VENATOR.md и журнал [RDU100]";
     }
     async Task BeginReview()
     {
@@ -106,7 +106,7 @@ public sealed class VenatorTest : Component
         catch(Exception ex)
         {
             if(this.IsValid())Fail("error","Ошибка подключения Workshop. Проверьте зависимости в Steam.");
-            Log.Warning("[RDU095] venator.exception • "+ex.GetType().Name);
+            Log.Warning("[RDU100] venator.exception • "+ex.GetType().Name);
         }
     }
 

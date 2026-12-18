@@ -103,8 +103,8 @@ public sealed partial class DeckArt
             Box(11,0,0,4,9,9,White,true,true);
             return;
         }
-        Box(0,0,0,1.52f*r,r*1.86f,r*1.85f,Black,false,true);
-        Box(0,0,.68f*r,1.24f*r,1.35f*r,.28f*r,Plate);
+        Box(0,0,0,1.52f*r,r*1.86f,r*1.85f,Black,false,true,shape:Form.Pod);
+        Box(0,0,.68f*r,1.24f*r,1.35f*r,.28f*r,Plate,shape:Form.Mantle);
         Box(0,0,-.8f*r,.64f*r,.64f*r,.32f*r,Hull);
         Box(0,0,-.99f*r,.54f*r,.54f*r,.09f*r,tint,true);
         Box(.7f*r,0,0,.35f*r,r*.88f,r*.88f,Rim,false,true);
@@ -127,12 +127,12 @@ public sealed partial class DeckArt
                     break;
                 case Drone.Lancer:
                     Ray(pose.At(-10,22*s,0),pose.At(6,39*s,39*s),12,Rim,false);
-                    Box(15,26*s,0,62,9,11,Plate);
+                    Box(15,26*s,0,62,9,11,Plate,shape:Form.Tube);
                     Box(44,26*s,0,10,6,6,tint,true);
                     Box(-15,26*s,0,20,19,21,Hull);
                     break;
                 case Drone.Bulwark:
-                    Box(11,s*39,0,30,22,73,Rim);
+                    Box(11,s*39,0,30,22,73,Rim,shape:Form.Wing);
                     Box(27,s*39,0,5,17,48,Hull);
                     Box(30,s*39,0,4,6,39,tint,true);
                     Box(14,s*16,-21,46,16,14,Plate);
@@ -153,7 +153,7 @@ public sealed partial class DeckArt
     }
 
     public void BuildGun(int weapon,int rig,Point3 eye,float yaw,float pitch,float aim,float kick,
-        float reload,float stride,float swing,bool block,bool hot,Mods installed=Mods.None)
+        float reload,float stride,float swing,bool block,bool hot,Mods installed=Mods.None,bool display=false)
     {
         Parts.Clear();
         var view=Pose.Facing(eye,yaw,pitch);
@@ -188,10 +188,10 @@ public sealed partial class DeckArt
         var basePos=view.At(18-kick*1.6f+aim*2,-7.3f*(1-aim)+bob,-6.5f+aim*2.9f+kick*.39f-loading*2.7f+bob);
         pose=Pose.Facing(basePos,yaw+5*(1-aim)-loading*14,pitch-3*(1-aim)-kick*4+loading*16,loading*47);
         // Receiver, sliding battery, foregrip, insulated shroud and rear sight.
-        Ray(view.At(7,-7,-13),pose.At(0,0,-3),4.3f,armor,false);
+        if(!display)Ray(view.At(7,-7,-13),pose.At(0,0,-3),4.3f,armor,false);
         Box(0,0,-2.8f,3,2.5f,5,Black);
-        Box(1,0,0,pistol?9:13,3.8f,3.6f,Hull);
-        Box(1,0,1.16f,pistol?9:13,3.4f,1.56f,armor);
+        Box(1,0,0,pistol?9:13,3.8f,3.6f,Hull,shape:Form.Receiver);
+        Box(1,0,1.16f,pistol?9:13,3.4f,1.56f,armor,shape:Form.Wing);
         Box(-2,0,2.06f,2,2.7f,.6f,Black);
         Box(-3,0,2.17f,.36f,1.55f,.21f,glow,true);
         Box(1.5f,0,2.17f,5,1.42f,.51f,Black);
@@ -212,12 +212,12 @@ public sealed partial class DeckArt
         Box(3,0,-2.4f-loading*4,3.5f,2.7f,.47f,glow,true);
         if(!pistol)
         {
-            Ray(view.At(8,5,-12),pose.At(8-loading*5,0,-2-loading*4),3.7f,armor,false);
+            if(!display)Ray(view.At(8,5,-12),pose.At(8-loading*5,0,-2-loading*4),3.7f,armor,false);
             Box(9,0,-1.7f,5,3.3f,1.8f,Black);
-            for(int i=0;i<4;i++)
+            if(!display)for(int i=0;i<4;i++)
                 Box(6+i*.88f-loading*5,1.99f,-1.73f-loading*4,.83f,1.9f,2.1f,Plate,false,true);
-            Box(5.1f-loading*5,2.4f,-3-loading*4,2.1f,2.8f,2.55f,Black);
-            Box(5-loading*5,2.4f,-1.7f-loading*4,1.26f,1.67f,.23f,glow,true);
+            if(!display)Box(5.1f-loading*5,2.4f,-3-loading*4,2.1f,2.8f,2.55f,Black);
+            if(!display)Box(5-loading*5,2.4f,-1.7f-loading*4,1.26f,1.67f,.23f,glow,true);
             Box(9,0,1.15f,3.5f,2.59f,1.64f,Plate);
             Box(10.47f,0,1.17f,.39f,2.79f,1.72f,Amber);
             for(int i=0;i<4;i++)Box(5+i*1.1f,0,0,.47f,4.1f,2.9f,Black);
@@ -226,7 +226,7 @@ public sealed partial class DeckArt
         if(weapon==1)
         {
             Box(2,0,2.1f,6,1.35f,1.3f,Black);
-            Box(2,0,3.36f,10,2.2f,2.3f,Hull);
+            Box(2,0,3.36f,10,2.2f,2.3f,Hull,shape:Form.Tube);
             Box(-3,0,3.36f,.5f,1.7f,1.6f,glow,true);
             Box(13,0,0,12,2.6f,2.9f,Plate);
             Box(13,1.33f,0,11,.17f,.42f,glow,true);
@@ -255,12 +255,32 @@ public sealed partial class DeckArt
                 if(aim<.6f && reload<=0)Ray(pose.At(8.6f,2.4f,.9f),view.At(100,0,0),.09f,Hot);
             }
         }
+        if(!pistol)
+        {
+            for(int i=0;i<6;i++)Box(reach-3.5f+i*.53f,0,0,.28f,2.2f,2.2f,i==0?glow:Plate,i==0,shape:Form.Tube);
+            Box(reach-1,0,0,1.3f,2.05f,2.05f,Hull,shape:Form.Tube);
+        }
+        if(display)
+        {
+            Box(-9,0,-.7f,7,2.3f,2.6f,Plate,shape:Form.Receiver);
+            Box(-12,0,-1.7f,3.5f,3.5f,5.7f,Hull,shape:Form.Wing);
+            Box(-13.7f,0,-1.7f,.6f,3.6f,5.7f,Black);
+            Box(-9,0,.8f,6,2.4f,.55f,Black);
+            Box(-1,0,-5,3,2.5f,4,Black,shape:Form.Receiver);
+            for(int i=0;i<4;i++)Box(-1,0,-4-i*.64f,3.2f,2.74f,.26f,Plate);
+            Box(13,0,0,4,2.55f,2.55f,Hull,shape:Form.Tube);
+            Box(16,0,0,3,1.7f,1.7f,Black,shape:Form.Tube);
+            for(int i=0;i<5;i++)Box(15+i*.55f,0,0,.3f,2.4f,2.4f,Plate,shape:Form.Tube);
+            Box(18,0,0,2.1f,2.7f,2.7f,Hull,shape:Form.Tube);
+            Box(19.08f,0,0,.26f,1.93f,1.93f,glow,true,shape:Form.Tube);
+            Box(19.22f,0,0,.18f,1.48f,1.48f,Black,shape:Form.Tube);
+        }
         int barrels=weapon==2?3:1;
         for(int i=0;i<barrels;i++)
         {
             float offset=(i-(barrels-1)*.5f)*1.5f;
-            Box(reach-2.5f,offset,0,6,1.3f,1.42f,Black);
-            Box(reach,offset,0,.62f,1.46f,1.65f,glow,true);
+            Box(reach-2.5f,offset,0,6,1.3f,1.42f,Black,shape:Form.Tube);
+            Box(reach,offset,0,.62f,1.46f,1.65f,glow,true,shape:Form.Tube);
             if(kick>.6f)Box(reach+2,offset,0,5*kick,1.65f,1.65f,White,true,true);
         }
     }

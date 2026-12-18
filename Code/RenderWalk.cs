@@ -131,12 +131,11 @@ internal sealed partial class Client
             float height=h.H*(1-f.Hatches[i]);
             if(height>1)
             {
-                Box(h.At,h.Z+h.H-height/2,h.W,h.D,height,Dark);
-                Box(h.At,h.Z+h.H-height+2,h.W+1,h.D+1,3,h.Room is 4 or 5 or 6?Orange:Aqua);
+                DrawHatch(h,height,Navigator.Allowed(nav.Flags,h.Room));
             }
             if(h.Level(feet) && at.Distance(h.At)<290)
                 Label(h.At+h.Axis*(Math.Sign(h.Depth(at))*(h.Service<0?-1:1)*(Math.Min(h.W,h.D)/2+2)),h.Z+87,h.Title,White);
-            if(h.Room>0)
+            if(h.Room>0 && at.Distance(h.At)<920)
             {
                 var t=h.Terminal.Flat();
                 if(h.Room is 6 or 8)
@@ -144,15 +143,13 @@ internal sealed partial class Client
                     for(int j=0;j<3;j++)
                     {
                         var station=t+new P((j-1)*40,0);
-                        Box(station,h.Z+23,24,22,46,Dark);
-                        Box(station,h.Z+47,25,24,3,Passage.Channel(h,at)==j?Orange:Aqua);
+                        StationProp(h,station,Passage.Channel(h,at)!=j);
                         if(h.Level(feet) && at.Distance(station)<180)
                             Label(station,h.Z+63,h.Room==6?Rules.Names[j]:"Узел "+(j+1),White);
                     }
                     continue;
                 }
-                Box(t,h.Terminal.Z+23,22,22,46,Dark);
-                Box(t,h.Terminal.Z+47,24,24,3,Aqua);
+                StationProp(h,t,Navigator.Allowed(nav.Flags,h.Room));
                 if(at.Distance(t)<200 && h.Level(feet))Label(t,h.Terminal.Z+70,h.Room==1?"Ангар":h.Room==7?"Место появления":h.Room<9?Station.Functions[h.Room]:"Каюта",White);
             }
         }
@@ -180,13 +177,20 @@ internal sealed partial class Client
             DrawUniform(q with { At=q.Feet.Flat() },false,q.Feet.Z);
             if(q.Feet.Flat().Distance(at)<420)Label(q.Feet.Flat(),q.Feet.Z+86,DisplayTag(q),Aqua);
         }
+        DrawGuide(feet);
         EndUniforms();HideUnused();
         hud.Status="VENATOR   /   "+(me?.Room>0?Station.Rooms[me.Room]:"Коридоры")+"   /   "+Passage.DeckName(feet.Z);
-        hud.Events=f.Duty+"\n"+f.Sortie+"\n"+f.Posts;
+        hud.Events=string.Join("\n",new[]{beacon?Briefing.Assignment(nav.Flags):"",f.Duty,f.Sortie,f.Posts}.Where(x=>x.Length>0));
     }
     void WalkControls(bool use,bool shift)
     {
         if(enclosed)return;
+        if(Input.Keyboard.Pressed("f6"))
+        {
+            beacon=!beacon;
+            if(beacon && nav.Goals.Any(g=>g.Key=="round"))nav.Select("round");
+            GarrisonHost.TraceStage(beacon?"guide.on":"guide.off");
+        }
         if(use)host.Send("use",shift?1:0);
         if(Input.Keyboard.Pressed("r"))host.Send("drop");
         int door=Passage.Call(me.Feet,yaw);
@@ -195,7 +199,7 @@ internal sealed partial class Client
             door>=0?"E   •   "+Passage.Doors[door].Title:
             me.Room>0?"E   •   Терминал   /   Shift + E":
             Passage.BattleEntry(me.Feet)?"B   •   Боевой отсек":
-            "E   •   Использовать      F3   •   Задания      Shift   •   Бег";
+            "M   Карта     U   Камера     F6   Проводник     F3   Задания";
         hud.Guide=car>=0 && nav.Target==null?"1 Склад   2 Академия   3 Переход   4 Медблок   5 Штаб":
             WalkGuide();
     }

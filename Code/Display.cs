@@ -21,10 +21,10 @@ public sealed partial class Display : PanelComponent
     }
     static void Button(Panel parent,string label,Action action)
     {
-        var button=Text(parent,label,"background-color: #21384d; margin-top: 6px; padding: 12px 18px; cursor: pointer; pointer-events: all; border-radius: 5px;");
+        var button=Text(parent,label,"background-color: #172f40; border-left: 2px solid #3c6677; margin-top: 6px; padding: 12px 18px; cursor: pointer; pointer-events: all; border-radius: 5px;");
         button.AddEventListener("onclick",action);
         button.AddEventListener("onmouseover",()=>button.Style.Set("background-color: #326072;"));
-        button.AddEventListener("onmouseout",()=>button.Style.Set("background-color: #21384d;"));
+        button.AddEventListener("onmouseout",()=>button.Style.Set("background-color: #172f40;"));
     }
     protected override void OnUpdate()
     {
@@ -49,14 +49,14 @@ public sealed partial class Display : PanelComponent
             dot.Style.Set("position: absolute; width: 12px; height: 12px; border-radius: 6px; background-color: #ff944a;");
             StartBattleHud();
             sheet=Panel.AddChild<Panel>();
-            sheet.Style.Set("position: absolute; width: 660px; max-height: 72%; flex-direction: column; background-color: #0c1929fa; padding: 26px; overflow-y: scroll; pointer-events: all; border-radius: 12px; display: none;");
+            sheet.Style.Set("position: absolute; width: 660px; max-height: 72%; flex-direction: column; background-color: #091924fa; padding: 26px; border-top: 3px solid #76efdd; overflow-y: scroll; pointer-events: all; border-radius: 12px; display: none;");
         }
         bool preview=Menu?.Preview!=null;
         string mode=preview?"display: none;":"display: flex;";
         previewSource.Style.Set(preview&&PreviewSource.Length>0?"display: flex;":"display: none;");
         previewSource.Text=PreviewSource;
         cross.Style.Set(HideCross?"display: none;":mode);status.Style.Set(mode);events.Style.Set(mode);guide.Style.Set(mode);hint.Style.Set(mode);
-        status.Text="0.9.5    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
+        status.Text="1.0 RC1    /    "+Status;events.Text=Events;guide.Text=Guide;hint.Text=Hint;toast.Text=Toast;
         radar.Style.Set(Ship==null?"display: none;":"display: flex;");
         if(Ship is P ship)
         {
@@ -73,7 +73,7 @@ public sealed partial class Display : PanelComponent
         sheet.Style.Set(preview?"left: 3%; width: 43%; max-height: 92%;":"left: auto; width: 660px; max-height: 72%;");
         var page=Menu;
         if(shown.Token==1)GarrisonHost.TraceStage("menu.opened");
-        Text(sheet,"88-Й КОРПУС    /    ФЕНИКС","font-size: 14px; letter-spacing: 2px; color: #77ebe4;");
+        Text(sheet,"ФЕНИКС     •     88-Й КОРПУС","font-size: 14px; letter-spacing: 2px; color: #77ebe4;");
         Text(sheet,page.Title,"font-size: 28px; font-weight: 700; margin: 10px 0px;");
         Text(sheet,page.Info,"white-space: pre-wrap; color: #c2d2e6; margin-bottom: 12px;");
         TextEntry entry=null;
