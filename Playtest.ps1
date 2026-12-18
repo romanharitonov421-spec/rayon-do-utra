@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 param([ValidateSet('start','server','report','test','venator','ship','walk','clones','unlink')] [string]$Mode='start',[string]$Editor='')
 $ErrorActionPreference='Stop'
-$build='0.9.5-alpha'
+$build='1.0.0-rc.1'
 $project=Join-Path $PSScriptRoot 'Rayon.sbproj'
 $stamp=Join-Path $PSScriptRoot '.playtest.json'
 $reports=Join-Path $PSScriptRoot 'Reports'
@@ -81,7 +81,7 @@ function New-Session([string]$directory) {
     [IO.File]::WriteAllText($stamp,($state | ConvertTo-Json -Depth 5),$utf8)
 }
 function Clean-Line([string]$line) {
-    if ($line -match '\[(RDU09[2345])\]\s+([a-z.]+)') {return "[$($Matches[1])] $($Matches[2])"}
+    if ($line -match '\[(RDU(?:09[2345]|100))\]\s+([a-z.]+)') {return "[$($Matches[1])] $($Matches[2])"}
     if ($env:USERNAME -and $env:USERNAME.Length -ge 3) {
         $line=$line -replace ('(?i)(?<![a-z0-9])'+[regex]::Escape($env:USERNAME)+'(?![a-z0-9])'),'[USER]'
     }
@@ -131,10 +131,10 @@ function Export-Report {
         $rows+='Нет новых строк диагностики. Нужен снимок Console или ошибки запуска.'
         Write-Warning $rows[-1]
     }
-    if (!($lines -match '\[RDU09[2345]\]')) {$rows+='Метки проекта не обнаружены. Запуск сцены не подтверждён.'}
+    if (!($lines -match '\[RDU(?:09[2345]|100)\]')) {$rows+='Метки проекта не обнаружены. Запуск сцены не подтверждён.'}
     $rows+=$lines
     [void][IO.Directory]::CreateDirectory($reports)
-    $base=Join-Path $reports ("Rayon-095-"+[DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff'))
+    $base=Join-Path $reports ("Rayon-100-RC1-"+[DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff'))
     [IO.File]::WriteAllLines("$base.txt",[string[]]$rows,$utf8)
     Compress-Archive -LiteralPath "$base.txt" -DestinationPath "$base.zip"
     Write-Host "Готово. Проверьте TXT перед отправкой архива. Ничего не отправлено автоматически."
