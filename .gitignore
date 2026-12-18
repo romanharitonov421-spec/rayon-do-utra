@@ -27,3 +27,29 @@ private*.json
 # Local grants for cosmetic finishes, including temporary updates.
 supporters.json
 .supporters-*
+
+# UE local build products, player identities, bridge state and checks.
+/Unreal/Binaries/
+/Unreal/Build/
+/Unreal/DerivedDataCache/
+/Unreal/Intermediate/
+/Unreal/Saved/
+/Unreal/Plugins/glTFRuntime/
+/Unreal/.vs/
+/Unreal/.idea/
+/Unreal/Runtime/
+/Unreal/*.VC.db
+/Unreal/*.suo
+/Unreal/**/*.key
+/Unreal/**/*.user
+/Unreal/*.xcworkspace/
+
+/Unreal/Art/textures/
+/Unreal/Art/models.json
+
+/Unreal/Probe/.godot/
+/Unreal/Probe/*.uid
+/Unreal/Phoenix-Report.txt
+
+# Restored from the compressed library by Unreal/Scripts/Prepare.ps1.
+/Unreal/Content/FlightDeck/Phoenix.glb
