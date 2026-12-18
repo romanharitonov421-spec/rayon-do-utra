@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <Deterministic>true</Deterministic>
+    <DebugType>embedded</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)/../../=/Phoenix/</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Code/*.cs" Exclude="../../Code/Host.cs;../../Code/Client.cs;../../Code/Display.cs;../../Code/Render*.cs;../../Code/Passage.cs;../../Code/Hatches.cs;../../Code/Survey.cs;../../Code/Navigation.cs;../../Code/Itinerary.cs;../../Code/DeckPlot.cs;../../Code/ShipLayout.cs;../../Code/ShipEquipment.cs;../../Code/CloneKits.cs;../../Code/VenatorPack.cs" />
+    <InternalsVisibleTo Include="PhoenixTests" />
+  </ItemGroup>
+</Project>
