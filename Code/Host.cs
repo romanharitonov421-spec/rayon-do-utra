@@ -15,12 +15,13 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     internal Transit Navigation=>game?.TravelDeck;
     [Property] public bool Venator {get;set;}
     // Fixed markers only. Never emit account IDs, player input or save data.
-    internal static void TraceStage(string stage)=>Log.Info("[RDU094] "+stage);
+    internal static void TraceStage(string stage)=>Log.Info("[RDU095] "+stage);
     sealed class Session
     {
         public Player User;
         public Terminal Menu;
         public double Window;
+        public int LastMap=-1;
         public int Commands,Inputs,LastMotion;
         public bool Allow(double now,bool input)
         {
@@ -37,6 +38,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     Phase? logged;
     long sequence;
     int motion;
+    double chartAt;
     double updateAt,saveAt,heartbeat;
     static long Utc()=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     static readonly string[] Slots=["rayon-a.json","rayon-b.json"];
@@ -97,7 +99,7 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
             supportFile=null;
             valid=false;
         }
-        if(!valid)Log.Warning("[RDU094] supporters.invalid • Проверьте supporters.json");
+        if(!valid)Log.Warning("[RDU095] supporters.invalid • Проверьте supporters.json");
         foreach(var pair in clients)
         {
             var session=pair.Value;
@@ -170,6 +172,19 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
         client?.Update();
         if(client!=null && Venator && !client.Ready)return;
         if(game==null||!Networking.IsHost)return;
+        if(FreeWalk && Time.Now>=chartAt)
+        {
+            chartAt=Time.Now+.5;
+            foreach(var pair in clients)
+            {
+                var session=pair.Value;
+                int flags=game.MapFlags(session.User);
+                if(session.LastMap==flags)continue;
+                if(pair.Key==Connection.Local)client?.SetMapFlags(flags);
+                else using(Rpc.FilterInclude(pair.Key))MapPermissions(flags);
+                session.LastMap=flags;
+            }
+        }
         if(Time.Now>=supportAt)ReadSupporters();
         if(Application.IsDedicatedServer && Time.Now>=heartbeat)
         {
@@ -234,6 +249,11 @@ public sealed class GarrisonHost : Component, Component.INetworkListener
     void PrivateState(int id,string menu,string notice)
     {
         if(!Networking.IsHost)client?.Open(id,menu==""?null:Json.Deserialize<Screen>(menu),notice);
+    }
+    [Rpc.Broadcast(NetFlags.HostOnly)]
+    void MapPermissions(int flags)
+    {
+        if(!Networking.IsHost)client?.SetMapFlags(flags);
     }
     internal void Send(string op,int token=0,int index=0,string value="")
     {

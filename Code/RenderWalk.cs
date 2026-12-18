@@ -8,27 +8,21 @@ internal sealed partial class Client
 {
     float cameraZ,fixtureZ;
     bool enclosed;
-    int destination;
+    Itinerary nav;
+    float refreshAt;
+    internal void SetMapFlags(int flags)
+    {
+        if(nav!=null){nav.Flags=flags;refreshAt=0;}
+    }
     string WalkGuide()
     {
-        if(Input.Keyboard.Pressed("g"))destination=(destination+(Input.Keyboard.Down("shift")?15:1))%16;
-        var at=me.Feet;
-        if(destination==0)
-        {
-            var shaft=Passage.Shafts.OrderBy(v=>at.Flat().Distance(v)).First();
-            return Direction(new Port("lift",shaft,"Лифт"))+"    /    G   Сменить цель";
-        }
-        Point3 target;
-        string name;
-        if(destination==13){target=ShipLayout.Cells[0].Floor;name="Док";}
-        else if(destination==14){target=ShipLayout.Cells[13].Floor;name="Оборона";}
-        else if(destination==15){target=Express.Pads.OrderBy(p=>(p-at).Length()).First();name="Экспресс";}
-        else
-        {
-            var h=Passage.Doors.First(h=>h.Room==destination);
-            target=h.Terminal;name=h.Title;
-        }
-        return Direction(new Port("guide",target.Flat(),name))+"   /   "+Passage.DeckName(target.Z)+"   /   G";
+        if(Input.Keyboard.Pressed("g"))nav.Cycle(Input.Keyboard.Down("shift"));
+        if(nav.Target==null || nav.Steps.Count==0)return nav.Hint()+"   /   M   Карта";
+        var next=nav.Next();
+        if(next.Action!="" && (next.At-me.Feet).Length()<80 || (nav.Target.At-me.Feet).Length()<38)
+            return nav.Target.Name+"   /   "+nav.Hint()+"   /   M";
+        var action=next.Action!=""?next.Action:nav.Target.Name;
+        return Direction(new Port("guide",next.At.Flat(),action))+"\n"+nav.Hint()+"    /    M   Карта";
     }
     void CabinView(Point3 feet)
     {
@@ -202,7 +196,7 @@ internal sealed partial class Client
             me.Room>0?"E   •   Терминал   /   Shift + E":
             Passage.BattleEntry(me.Feet)?"B   •   Боевой отсек":
             "E   •   Использовать      F3   •   Задания      Shift   •   Бег";
-        hud.Guide=car>=0?"1 Склад   2 Академия   3 Переход   4 Медблок   5 Штаб":
+        hud.Guide=car>=0 && nav.Target==null?"1 Склад   2 Академия   3 Переход   4 Медблок   5 Штаб":
             WalkGuide();
     }
 }

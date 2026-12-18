@@ -36,12 +36,13 @@ internal sealed partial class Client
         gui.Components.Create<ScreenPanel>();
         hud=gui.Components.Create<Display>();
         hud.Send=host.Send;
+        if(host.FreeWalk)hud.Chart=nav=new Itinerary();
         if(!host.Venator)foreach(var b in Station.Blocks)Box(b.At,b.Z,b.W,b.D,b.H,"#"+b.Color);
         fixedCount=modelCount;
         SetupUniforms();
         if(host.Venator)PrepareShip();
     }
-    public void Dispose(){sound.Stop();root.Destroy();Mouse.Visibility=MouseVisibility.Auto;}
+    public void Dispose(){hud.ReleaseChart();sound.Stop();root.Destroy();Mouse.Visibility=MouseVisibility.Auto;}
     public void Open(int player,Screen menu,string message)
     {
         if(page!=null && menu==null)lockFire=true;
@@ -154,6 +155,12 @@ internal sealed partial class Client
             if(next!=null && (me==null || fight!=null))
             {camera=next.Feet.Flat();cameraZ=next.Feet.Z;yaw=next.Yaw;pitch=0;}
             me=next;
+            if(me!=null && (Time.Now>=refreshAt || (nav.Open && Time.Now+.15f>=refreshAt)))
+            {
+                refreshAt=Time.Now+.25f;
+                hud.Facing=yaw;
+                nav.Refresh(me,f);
+            }
             DrawWalk(f);
             return;
         }
@@ -217,11 +224,26 @@ internal sealed partial class Client
     public void Update()
     {
         if(host.Venator && !Ready){WaitForShip();return;}
-        Mouse.Visibility=page!=null?MouseVisibility.Visible:MouseVisibility.Hidden;
+        if(nav!=null)
+        {
+            if(page!=null || me==null || fight!=null || enclosed)nav.Open=false;
+            else if(Input.Keyboard.Pressed("m") || nav.Open && Input.Keyboard.Pressed("tab"))
+            {
+                nav.Open=!nav.Open;
+                if(nav.Open)
+                {
+                    nav.Center();
+                    host.Move(0,0,yaw,false,false,pitch,0);
+                    GarrisonHost.TraceStage("map.open");
+                }
+            }
+        }
+        bool mapping=nav?.Open==true;
+        Mouse.Visibility=page!=null || mapping?MouseVisibility.Visible:MouseVisibility.Hidden;
         hud.Toast=Time.Now<noticeUntil?notice:"";
         bool aiming=false,moving=false;
-        if(page==null && Input.Keyboard.Pressed("y"))host.Send("radio");
-        if(page==null && Input.Keyboard.Pressed("b"))host.Send("armory");
+        if(!mapping && page==null && Input.Keyboard.Pressed("y"))host.Send("radio");
+        if(!mapping && page==null && Input.Keyboard.Pressed("b"))host.Send("armory");
         if(Input.Keyboard.Pressed("f1"))host.Send("unit");
         if(Input.Keyboard.Pressed("f2"))host.Send("profile");
         if(Input.Keyboard.Pressed("f3"))host.Send("tasks");
@@ -232,7 +254,7 @@ internal sealed partial class Client
             if(Input.Keyboard.Pressed("c"))_=SwitchClones();
             if(previewRevision!=clones.Revision)Fit(page);
         }
-        if(page==null && me!=null)
+        if(!mapping && page==null && me!=null)
         {
             if(!Input.Keyboard.Down("mouse1"))lockFire=false;
             aiming=fight!=null && Input.Keyboard.Down("mouse2");
