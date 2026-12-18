@@ -12,7 +12,8 @@ internal sealed partial class Client
     readonly CloneView walkSelf=new();
     readonly DeckArt walkArmor=new();
     Batch walkBody;
-    bool shoulder,bodyVisible;
+    readonly FieldGuard testGuard=new();
+    bool shoulder,bodyVisible,trial;
     float walkPhase;
     PointLight key,rim;
     async Task LoadProps(Sandbox.Mounting.BaseGameMount mount)
@@ -104,6 +105,13 @@ internal sealed partial class Client
             shoulder=!shoulder;
             GarrisonHost.TraceStage(shoulder?"camera.shoulder":"camera.eyes");
         }
+        if(page==null && nav?.Open!=true && Input.Keyboard.Pressed("f7"))
+        {
+            trial=!trial;
+            if(trial)shoulder=true;
+            notice=trial?"Локальная примерка • Полевая броня 88":"Уставная форма";
+            noticeUntil=Time.Now+3;
+        }
         bool show=shoulder && me!=null && !enclosed;
         if(show)
         {
@@ -117,7 +125,19 @@ internal sealed partial class Client
             {
                 eye.LocalPosition=Vec(eyeAt+(boom-eyeAt)*(limit-.04f));
                 if(moving)walkPhase+=Time.Delta*9;
-                bool mounted=walkSelf.Draw(clones,root,me.Garb,Vec(foot),yaw,moving?"walk_all":"idle_all_01");
+                bool mounted=trial && testGuard.Show(root,Vec(foot),yaw,moving?"walk":"stand");
+                if(mounted)walkSelf.Hide();
+                else
+                {
+                    if(trial)
+                    {
+                        trial=false;
+                        notice="Не загружена Полевая броня 88 • откройте guard.vmdl в ModelDoc";
+                        noticeUntil=Time.Now+5;
+                    }
+                    testGuard.Hide();
+                    mounted=walkSelf.Draw(clones,root,me.Garb,Vec(foot),yaw,moving?"walk_all":"idle_all_01");
+                }
                 if(!mounted)
                 {
                     walkBody??=new Batch(root,Material.Load("materials/dev/primary_white.vmat"),Material.Load("materials/dev/primary_white_emissive.vmat"));
@@ -151,7 +171,7 @@ internal sealed partial class Client
     }
     void HideWalker()
     {
-        if(bodyVisible){walkSelf.Hide();ClearWalkBody();bodyVisible=false;}
+        if(bodyVisible){testGuard.Hide();walkSelf.Hide();ClearWalkBody();bodyVisible=false;}
         if(key!=null){key.Enabled=false;rim.Enabled=false;}
     }
 }

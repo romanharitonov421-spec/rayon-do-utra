@@ -5,6 +5,7 @@ namespace Rayon;
 
 public sealed partial class Terminal
 {
+    public bool FieldArmor {get;init;}
     internal bool ReviewOnly {get;init;}
     internal bool Studio {get;init;}
     int category,trial;
@@ -27,7 +28,7 @@ public sealed partial class Terminal
     {
         Page.Title="Примерочная   /   Феникс";
         Mirror();
-        Line("C   /   Модели Workshop или форма «Феникса» с наградами");
+        if(!FieldArmor)Line("C   /   Модели Workshop или форма «Феникса» с наградами");
         var order=game.Data.Order(p.Record.Formation);
         var look=Page.Preview.Look;
         if(order.Code!=default)Line($"Устав №{order.Revision} • личный комплект сохранён");

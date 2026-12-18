@@ -84,14 +84,17 @@ public sealed partial class Rules
     // Private, replaceable list from the host's data directory. It is not part
     // of the save, player commands, admin privileges or public snapshots.
     readonly Dictionary<string,int> finishes=new();
-    public bool LoadSupporters(Dictionary<string,string[]> entries)
+    public bool LoadSupporters(Dictionary<string,string[]> entries) => LoadSupporters(entries,
+        key => key.Length==17 && ulong.TryParse(key,out var id) &&
+            id>76561197960265728UL && id<=76561197960265728UL+uint.MaxValue);
+
+    internal bool LoadSupporters(Dictionary<string,string[]> entries,Func<string,bool> validAccount)
     {
         finishes.Clear();
         if(entries==null)return false;
         foreach(var pair in entries)
         {
-            if(pair.Key.Length!=17 || !ulong.TryParse(pair.Key,out var id) ||
-                id<=76561197960265728UL || id>76561197960265728UL+uint.MaxValue ||
+            if(!validAccount(pair.Key) ||
                 pair.Value==null || pair.Value.Length==0 || pair.Value.Length>=Decorations.Skus.Length)
             {finishes.Clear();return false;}
             int mask=0;

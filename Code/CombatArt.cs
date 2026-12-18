@@ -178,7 +178,7 @@ public sealed partial class DeckArt
             Ray(grip+dir*4+inner,tip+inner,1.03f,White);
             Ray(grip+dir*4+inner+view.Left*1.35f,tip+view.Left*.4f,.24f,glow);
             Ray(grip+dir*4+inner-view.Left*1.35f,tip-view.Left*.4f,.24f,glow);
-            Ray(view.At(6,-6,-12),grip,4,armor,false);
+            if(!display)Ray(view.At(6,-6,-12),grip,4,armor,false);
             for(int i=0;i<4;i++)Box(i*.75f-1.6f,0,.4f,.71f,2.85f,2,Black,true,true);
             if(block)Ray(view.At(6,6,-12),grip-dir*3,4,armor,false);
             return;
@@ -260,7 +260,7 @@ public sealed partial class DeckArt
             for(int i=0;i<6;i++)Box(reach-3.5f+i*.53f,0,0,.28f,2.2f,2.2f,i==0?glow:Plate,i==0,shape:Form.Tube);
             Box(reach-1,0,0,1.3f,2.05f,2.05f,Hull,shape:Form.Tube);
         }
-        if(display)
+        if(display && !pistol)
         {
             Box(-9,0,-.7f,7,2.3f,2.6f,Plate,shape:Form.Receiver);
             Box(-12,0,-1.7f,3.5f,3.5f,5.7f,Hull,shape:Form.Wing);

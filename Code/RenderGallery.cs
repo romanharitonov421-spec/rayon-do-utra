@@ -11,7 +11,10 @@ public sealed class FleetGallery : Component
     Client.Batch parts;
     CameraComponent eye;
     Display hud;
-    int index;
+    readonly FieldGuard guard=new();
+    static readonly string[] Actions=["stand","walk","scan"];
+    int index,action;
+    bool closeup;
     float angle,tilt,zoom;
     bool spin;
 
@@ -32,16 +35,24 @@ public sealed class FleetGallery : Component
         var gui=Node();gui.Components.Create<ScreenPanel>();
         hud=gui.Components.Create<Display>();hud.HideCross=true;
         hud.Hint="1–5   Экспонат      A / D   Поворот      W / S   Масштаб      R   Сброс      Пробел   Вращение";
-        Choose(0);
+        Choose(1);
         GarrisonHost.TraceStage("gallery.ready");
     }
     void Choose(int n)
     {
+        guard.Hide();
+        closeup=false;action=0;
         index=n;angle=n switch {0=>-39,2=>-51,3=>68,4=>-29,_=>24};
         tilt=n==2?25:n==0?14:7;zoom=1;spin=false;
         hud.Status="ФЕНИКС   /   "+Exhibits.Titles[n];
         hud.Events=Exhibits.Details[n];hud.Guide=$"0{n+1}     /     05";
-        Exhibits.Build(art,n,Time.Now);
+        if(n==1)
+        {
+            art.Parts.Clear();
+            hud.Guide="E   Анимация      F   Крупный план";
+            hud.Status="ФЕНИКС   /   Полевая броня 88";
+        }
+        else Exhibits.Build(art,n,Time.Now);
         parts.Paint(art.Parts);
     }
     protected override void OnUpdate()
@@ -53,13 +64,20 @@ public sealed class FleetGallery : Component
         int Key(string k)=>Input.Keyboard.Down(k)?1:0;
         angle+=(Key("d")-Key("a")+(spin?.19f:0))*Time.Delta*85;
         zoom=Math.Clamp(zoom+(Key("s")-Key("w"))*Time.Delta,.62f,1.6f);
+        if(index==1)
+        {
+            if(Input.Keyboard.Pressed("e"))action=(action+1)%Actions.Length;
+            if(Input.Keyboard.Pressed("f"))closeup=!closeup;
+            if(!guard.Show(GameObject,Vector3.Zero,0,Actions[action]))
+                hud.Events="Откройте models/phoenix/guard/guard.vmdl в ModelDoc и проверьте импорт FBX.";
+        }
         if(index is 0 or 2)
         {
             Exhibits.Build(art,index,Time.Now);
             parts.Paint(art.Parts);
         }
-        var focus=index switch {0=>new Vector3(0,0,0),3=>new Vector3(21,-7,-7),_=>new Vector3(0,0,35)};
-        float distance=index switch {0=>48,2=>238,3=>58,_=>182};
+        var focus=index switch {1 when closeup=>new Vector3(0,0,57),0=>new Vector3(0,0,0),3=>new Vector3(21,-7,-7),_=>new Vector3(0,0,35)};
+        float distance=index switch {1 when closeup=>81,0=>48,2=>238,3=>58,_=>182};
         eye.WorldRotation=new Angles(tilt,angle+180,0).ToRotation();
         eye.WorldPosition=focus-eye.WorldRotation.Forward*(distance*zoom);
     }

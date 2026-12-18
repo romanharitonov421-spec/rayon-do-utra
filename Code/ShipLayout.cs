@@ -42,32 +42,3 @@ public static class ShipLayout
         return y>=112 && y<=458 && Math.Abs(p.X-Station.X(room))<=(room<9?173:78);
     }
 }
-
-public sealed partial class Rules
-{
-    static readonly Port[] Rounds=[
-        Checkpoint(2,"Получить маршрутный лист"),
-        Checkpoint(3,"Забрать аптечку"),
-        Checkpoint(1,"Передать аптечку экипажу")
-    ];
-    static Port Checkpoint(int room,string name)=>
-        new("round",new(Station.X(room)+68,Station.Side(room)*310),name,room,"beacon");
-
-    public string RoundInfo(Player p)
-    {
-        int step=p.Record.ShipRound;
-        if(step==Rounds.Length)return "Обход Venator завершён • 25 кр. зачислены";
-        var next=Rounds[step];
-        return $"Обход {step+1}/3   •   {next.Id:00} {Station.Rooms[next.Id]}   •   E у маяка   •   {next.Name}";
-    }
-    string Stamp(Player p,int room)
-    {
-        var s=p.Record;
-        if(!OnShip || p.Room!=room || !Access(p,room))return "Нет допуска";
-        if(s.ShipRound>=Rounds.Length || Rounds[s.ShipRound].Id!=room)return RoundInfo(p);
-        if(s.ShipRound==Rounds.Length-1 && s.Balance>int.MaxValue-25)return "Счёт переполнен";
-        if(++s.ShipRound==Rounds.Length)s.Post(25,"Обход Venator",Utc);
-        Dirty=true;
-        return RoundInfo(p);
-    }
-}

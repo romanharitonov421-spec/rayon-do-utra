@@ -91,6 +91,7 @@ public sealed class Player
     public bool Admin, Quartermaster, Leader;
     public string Unit="Основной", Notice="";
     public int Profile, Room, Tool, Target, Hits;
+    public double ScanUntil;
     public double Active, InputAt, NextUse, Trip, RangeUntil, RangeNext;
     public bool Prepared, ToField, Held, Sprint;
     public float Forward, Strafe, Yaw;
