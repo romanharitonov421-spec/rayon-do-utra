@@ -10,7 +10,7 @@ void Check(bool ok,string name)
     if(!ok)throw new Exception(name);
     count++;
 }
-Rules New()=>new(new Archive(),utc);
+Rules New()=>new(new Archive(),utc){OnShip=args.Contains("--ship")};
 Player Add(Rules g,string name="Роман",bool admin=false)
 {
     var p=g.Join(name,admin);g.Act(p,"register",1,value:name);Check(p.Id>0,"регистрация");return p;
@@ -140,3 +140,5 @@ NextChecks.Run(args.Length>1?args[1]:null);
 
 UniformChecks.Run();
 CloneChecks.Run();
+ShipChecks.Run();
+WalkChecks.Run();

@@ -45,6 +45,8 @@ internal static class Loopback
             menu.Close();
             if(slot<=Defense.Limit)
             {
+                User.Feet=ShipLayout.Cells[Deck.Room].World(Deck.Starts[slot-1])+new Point3(0,0,1);
+                Transit.Locate(User);
                 menu.Show("profile");
                 Click("Арсенал","");
                 Click(slot==1?"Начать оборону":"Вступить в текущий бой","");
@@ -107,7 +109,7 @@ internal static class Loopback
     {
         using var listener=new TcpListener(IPAddress.Loopback,0);
         listener.Start();
-        var game=new Rules(new Archive(),Utc);
+        var game=new Rules(new Archive(),Utc){OnShip=true,TravelDeck=new Transit()};
         var links=new List<Link>();
         try
         {
